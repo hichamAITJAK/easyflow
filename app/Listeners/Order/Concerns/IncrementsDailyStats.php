@@ -23,12 +23,42 @@ use Illuminate\Database\QueryException;
 trait IncrementsDailyStats
 {
     /** Bump a count column by one across all of the order's stat scopes. */
-    private function incrementDailyStat(Order $order, string $column): void
+    private function incrementDailyStat(Order $order, string $column, bool $withAgent = true): void
     {
         $this->applyToDailyStatRows($order, function (DailyStatsSummary $row) use ($column) {
             $row->increment($column);
             $this->refreshDerivedRates($row, $column);
-        });
+        }, $withAgent);
+    }
+
+    /**
+     * Set an agent's orders_count for the order's day from the orders
+     * themselves. An agent is often set after the order is created (auto
+     * assign, manual or bulk assign), and may change, so this count is
+     * recounted rather than bumped: running it twice, or in any order with
+     * the created-order stat, always lands on the same number.
+     */
+    private function recountAgentOrders(Order $order, int $agentId): void
+    {
+        if ($order->is_test) {
+            return;
+        }
+
+        $statDate = $order->created_at->toDateString();
+
+        $count = Order::withoutGlobalScope(BusinessScope::class)
+            ->where('business_id', $order->business_id)
+            ->where('assigned_agent_id', $agentId)
+            ->where('is_test', false)
+            ->whereDate('created_at', $statDate)
+            ->count();
+
+        $row = $this->resolveDailyStatRow($order->business_id, $statDate, [
+            'store_id' => null, 'agent_id' => $agentId, 'product_id' => null, 'delivery_account_id' => null, 'source_platform' => null,
+        ]);
+
+        $row->update(['orders_count' => $count]);
+        $this->refreshDerivedRates($row, 'orders_count');
     }
 
     /**
@@ -65,7 +95,7 @@ trait IncrementsDailyStats
      *
      * @param  callable(DailyStatsSummary): void  $mutate
      */
-    private function applyToDailyStatRows(Order $order, callable $mutate): void
+    private function applyToDailyStatRows(Order $order, callable $mutate, bool $withAgent = true): void
     {
         if ($order->is_test) {
             return;
@@ -73,7 +103,7 @@ trait IncrementsDailyStats
 
         $statDate = $order->created_at->toDateString();
 
-        foreach ($this->dailyStatScopes($order) as $scope) {
+        foreach ($this->dailyStatScopes($order, $withAgent) as $scope) {
             $mutate($this->resolveDailyStatRow($order->business_id, $statDate, $scope));
         }
     }
@@ -81,7 +111,7 @@ trait IncrementsDailyStats
     /**
      * @return list<array{store_id: int|null, agent_id: int|null, product_id: int|null, delivery_account_id: int|null, source_platform: string|null}>
      */
-    private function dailyStatScopes(Order $order): array
+    private function dailyStatScopes(Order $order, bool $withAgent = true): array
     {
         $productIds = OrderItem::where('order_id', $order->id)
             ->whereNotNull('product_id')
@@ -127,7 +157,7 @@ trait IncrementsDailyStats
         }
 
         // Agent rows carry no other dimension: the agent is the question.
-        if ($order->assigned_agent_id !== null) {
+        if ($withAgent && $order->assigned_agent_id !== null) {
             $scopes[] = ['agent_id' => $order->assigned_agent_id] + $blank;
         }
 

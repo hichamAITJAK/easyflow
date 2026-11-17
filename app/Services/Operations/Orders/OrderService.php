@@ -10,6 +10,7 @@ use App\Enums\StoreConnectionStatus;
 use App\Enums\UserRole;
 use App\Events\Order\ConfirmationStatusChanged;
 use App\Events\Order\DeliveryStatusChanged;
+use App\Events\Order\OrderAgentChanged;
 use App\Events\Order\OrderAssigned;
 use App\Events\Order\OrderCancelled;
 use App\Events\Order\OrderConfirmed;
@@ -581,7 +582,11 @@ class OrderService
             return $order;
         }
 
+        $previousAgentId = $order->assigned_agent_id;
+
         $order->update(['assigned_agent_id' => $assignedAgentId]);
+
+        OrderAgentChanged::dispatch($order, $previousAgentId);
 
         if ($assignedAgentId !== null) {
             $agent = User::findOrFail($assignedAgentId);

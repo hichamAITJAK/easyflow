@@ -21,6 +21,14 @@ class RecordOrderCreatedStat implements ShouldQueue
 
     public function handle(OrderCreated $event): void
     {
-        $this->incrementDailyStat($event->order, 'orders_count');
+        $order = $event->order;
+
+        // The agent's count is recounted, not bumped: the order may get its
+        // agent before or after this queued job runs (see OrderService::assign).
+        $this->incrementDailyStat($order, 'orders_count', withAgent: false);
+
+        if ($order->assigned_agent_id !== null) {
+            $this->recountAgentOrders($order, $order->assigned_agent_id);
+        }
     }
 }

@@ -4,9 +4,11 @@ use App\Enums\OrderCancelReason;
 use App\Enums\OrderConfirmationStatus;
 use App\Enums\OrderDeliveryStatus;
 use App\Enums\OrderReturnReason;
+use App\Enums\UserRole;
 use App\Events\Order\OrderCreated;
 use App\Models\DailyStatsReason;
 use App\Models\DailyStatsSummary;
+use App\Models\User;
 use App\Services\Operations\Orders\OrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -193,4 +195,52 @@ test('a store-scoped stats row snapshots the store name as it is created', funct
     // moment the store is deleted.
     expect($row)->not->toBeNull()
         ->and($row->store_name)->toBe('Acme Shop');
+});
+
+/**
+ * The agent's "orders assigned to me" figure on their own stats row.
+ */
+function agentOrdersCount(int $businessId, int $agentId): ?int
+{
+    return DailyStatsSummary::where('business_id', $businessId)->where('agent_id', $agentId)->value('orders_count');
+}
+
+test('an order assigned after it was created counts for the agent', function () {
+    $admin = makeBusinessUser();
+    $agent = User::factory()->create(['business_id' => $admin->business_id, 'role' => UserRole::CONFIRMATION_AGENT]);
+    $order = makeOrder($admin->business_id);
+
+    OrderCreated::dispatch($order);
+    app(OrderService::class)->assign($order, $agent->id, $admin);
+
+    expect(agentOrdersCount($admin->business_id, $agent->id))->toBe(1);
+});
+
+test('reassigning an order moves it from one agent to the other', function () {
+    $admin = makeBusinessUser();
+    $first = User::factory()->create(['business_id' => $admin->business_id, 'role' => UserRole::CONFIRMATION_AGENT]);
+    $second = User::factory()->create(['business_id' => $admin->business_id, 'role' => UserRole::CONFIRMATION_AGENT]);
+    $order = makeOrder($admin->business_id);
+
+    OrderCreated::dispatch($order);
+    app(OrderService::class)->assign($order, $first->id, $admin);
+    app(OrderService::class)->assign($order, $second->id, $admin);
+
+    expect(agentOrdersCount($admin->business_id, $first->id))->toBe(0)
+        ->and(agentOrdersCount($admin->business_id, $second->id))->toBe(1);
+});
+
+test('an order created already assigned counts once for the agent', function () {
+    $admin = makeBusinessUser();
+    $agent = User::factory()->create(['business_id' => $admin->business_id, 'role' => UserRole::CONFIRMATION_AGENT]);
+    $order = makeOrder($admin->business_id);
+
+    app(OrderService::class)->assign($order, $agent->id, $admin);
+    OrderCreated::dispatch($order->fresh());
+
+    expect(agentOrdersCount($admin->business_id, $agent->id))->toBe(1)
+        ->and(DailyStatsSummary::where('business_id', $admin->business_id)
+            ->whereNull('agent_id')->whereNull('store_id')->whereNull('product_id')
+            ->whereNull('delivery_account_id')->whereNull('source_platform')
+            ->value('orders_count'))->toBe(1);
 });
