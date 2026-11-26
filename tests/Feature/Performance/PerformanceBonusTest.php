@@ -2,7 +2,6 @@
 
 use App\Enums\UserRole;
 use App\Models\CommissionLedgerEntry;
-use App\Models\DailyStatsSummary;
 use App\Models\PerformanceTarget;
 use App\Models\User;
 use App\Services\Operations\Commissions\CommissionService;
@@ -22,13 +21,13 @@ function agentMeetingTarget(int $businessId, int $orders = 100, int $confirmed =
         'business_id' => $businessId,
     ]);
 
-    DailyStatsSummary::create([
+    makeOrdersFor([
         'business_id' => $businessId,
         'agent_id' => $agent->id,
         'stat_date' => Carbon::today(),
         'orders_count' => $orders,
         'confirmed_count' => $confirmed,
-        'submitted_to_courier_count' => $orders,
+        'submitted_to_courier_count' => $confirmed,
         'delivered_count' => $confirmed,
     ]);
 
@@ -110,13 +109,13 @@ test('a new calendar period earns a fresh bonus', function () {
     // Next month, with fresh stats in that window.
     $nextMonth = Carbon::today()->startOfMonth()->addMonthNoOverflow();
 
-    DailyStatsSummary::create([
+    makeOrdersFor([
         'business_id' => $admin->business_id,
         'agent_id' => $agent->id,
         'stat_date' => $nextMonth,
         'orders_count' => 100,
         'confirmed_count' => 95,
-        'submitted_to_courier_count' => 100,
+        'submitted_to_courier_count' => 95,
         'delivered_count' => 95,
     ]);
 

@@ -20,6 +20,7 @@ use App\Models\PerformanceTarget;
 use App\Models\Product;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\Operations\Dashboard\DashboardMetrics;
 use App\Services\Operations\Settlements\CourierSettlementService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -63,6 +64,8 @@ class DashboardController extends Controller
      */
     private const MAX_CUSTOM_RANGE_DAYS = 366;
 
+    public function __construct(private readonly DashboardMetrics $metrics) {}
+
     /**
      * Render the role-appropriate dashboard. Admins/super admins see a
      * business-wide view; confirmation agents see only their own stats.
@@ -70,12 +73,9 @@ class DashboardController extends Controller
      * assigned_agent_id activity yet — their real dashboard is the not
      * -yet-built mobile fulfilment app).
      *
-     * All series are read from the pre-computed stats tables
-     * (daily_stats_summary, hourly_confirmation_stats), never aggregated
-     * live from orders, per the PRD's dashboard non-functional
-     * requirement. The two deliberate exceptions are stock snapshots, not
-     * flows: the confirmed-pipeline value and the alert counts, both
-     * cheap indexed queries on current state.
+     * Every figure comes from DashboardMetrics, which counts live from the
+     * orders by their current status — the same calculation the super
+     * admin and mobile dashboards use, so they can never disagree.
      */
     public function index(Request $request): Response
     {
@@ -89,9 +89,8 @@ class DashboardController extends Controller
     }
 
     /**
-     * The admin dashboard: one props payload built from the stats tables
-     * (never raw orders, except the few current-state snapshots noted
-     * on each method) for the selected stores / period / agent.
+     * The admin dashboard: one props payload for the selected stores /
+     * period / agent.
      */
     private function adminDashboard(User $user, Request $request): Response
     {
@@ -132,13 +131,13 @@ class DashboardController extends Controller
                 ->where('role', UserRole::CONFIRMATION_AGENT)
                 ->find($agentId, ['id', 'name']);
 
-        $rows = $this->scopedRows($businessId, $storeIds, $since, $until)->get();
+        $rows = $this->scopedRows($businessId, $storeIds, $since, $until);
         $previousRows = $this->scopedRows(
             $businessId,
             $storeIds,
             $since->copy()->subDays($windowDays),
             $since->copy()->subDay(),
-        )->get();
+        );
 
         $agents = User::where('business_id', $businessId)
             ->where('role', UserRole::CONFIRMATION_AGENT)
@@ -182,51 +181,18 @@ class DashboardController extends Controller
     }
 
     /**
-     * The daily rows backing the page-level widgets. No store selection
-     * reads the business-wide roll-up rows; a selection reads the
-     * matching store-scoped rows (summing across them per day yields the
-     * multi-store totals).
+     * The daily rows backing the page-level widgets: the business's
+     * orders per day, narrowed by the store and source filters.
      *
      * @param  list<int>  $storeIds
-     * @return Builder<DailyStatsSummary>
+     * @return Collection<int, DailyStatsSummary>
      */
-    private function scopedRows(?int $businessId, array $storeIds, Carbon $since, Carbon $until): Builder
+    private function scopedRows(?int $businessId, array $storeIds, Carbon $since, Carbon $until): Collection
     {
-        return DailyStatsSummary::where('business_id', $businessId)
-            ->when(
-                $storeIds !== [],
-                fn ($query) => $query->whereIn('store_id', $storeIds),
-                fn ($query) => $query->whereNull('store_id'),
-            )
-            ->when(
-                $this->source !== null,
-                fn ($query) => $query->where('source_platform', $this->source),
-                fn ($query) => $query->whereNull('source_platform'),
-            )
-            ->whereNull('agent_id')
-            ->whereNull('product_id')
-            ->whereNull('delivery_account_id')
-            ->whereBetween('stat_date', [$since, $until])
-            ->orderBy('stat_date');
-    }
-
-    /**
-     * Agent-scoped rows. Agent rows carry no store dimension, so an
-     * active store selection is intentionally ignored while an agent is
-     * picked — the agent is the narrower question.
-     *
-     * @return Builder<DailyStatsSummary>
-     */
-    private function agentRows(?int $businessId, int $agentId, Carbon $since, Carbon $until): Builder
-    {
-        return DailyStatsSummary::where('business_id', $businessId)
-            ->where('agent_id', $agentId)
-            ->whereNull('store_id')
-            ->whereNull('source_platform')
-            ->whereNull('product_id')
-            ->whereNull('delivery_account_id')
-            ->whereBetween('stat_date', [$since, $until])
-            ->orderBy('stat_date');
+        return $this->metrics->daily((int) $businessId, $since, $until, [
+            'store_ids' => $storeIds,
+            'source' => $this->source,
+        ]);
     }
 
     /**
@@ -429,7 +395,7 @@ class DashboardController extends Controller
     private function income(?int $businessId, array $storeIds, Carbon $since, Carbon $until): array
     {
         $byDate = $this->carrier === null
-            ? $this->scopedRows($businessId, $storeIds, $since, $until)->get()
+            ? $this->scopedRows($businessId, $storeIds, $since, $until)
                 ->groupBy(fn (DailyStatsSummary $row) => $row->stat_date->toDateString())
                 ->map(fn (Collection $dayRows) => [
                     'amount' => (float) $dayRows->sum('revenue_delivered'),
@@ -718,14 +684,9 @@ class DashboardController extends Controller
      */
     private function performance(?int $businessId, ?User $agent, Collection $rows, Carbon $since, Carbon $until, int $windowDays, array $goals): array
     {
-        $teamRows = DailyStatsSummary::where('business_id', $businessId)
-            ->whereNotNull('agent_id')
-            ->whereNull('store_id')
-            ->whereNull('source_platform')
-            ->whereNull('product_id')
-            ->whereNull('delivery_account_id')
-            ->whereBetween('stat_date', [$since, $until])
-            ->get();
+        // One row per agent and day. Like the agent picker itself, this
+        // ignores the store and source filters: the agent is the question.
+        $teamRows = $this->metrics->daily((int) $businessId, $since, $until, [], 'agent_id');
 
         $scoped = $agent === null ? $rows : $teamRows->where('agent_id', $agent->id);
 
@@ -1105,25 +1066,8 @@ class DashboardController extends Controller
      */
     private function performanceTable(?int $businessId, array $storeIds, Carbon $since, Carbon $until): array
     {
-        $dimensionRows = fn (string $column) => DailyStatsSummary::where('business_id', $businessId)
-            ->whereNotNull($column)
-            ->whereNull('agent_id')
-            // Each row is exactly one dimension (plus, for products and
-            // couriers, maybe a store), so nothing is counted twice.
-            ->when($column !== 'product_id', fn ($query) => $query->whereNull('product_id'))
-            ->when($column !== 'delivery_account_id', fn ($query) => $query->whereNull('delivery_account_id'))
-            ->when(
-                $this->source !== null,
-                fn ($query) => $query->where('source_platform', $this->source),
-                fn ($query) => $query->when($column !== 'source_platform', fn ($query) => $query->whereNull('source_platform')),
-            )
-            ->when(
-                $storeIds !== [],
-                fn ($query) => $query->whereIn('store_id', $storeIds),
-                fn ($query) => $query->when($column !== 'store_id', fn ($query) => $query->whereNull('store_id')),
-            )
-            ->whereBetween('stat_date', [$since, $until])
-            ->get()
+        $dimensionRows = fn (string $column) => $this->metrics
+            ->daily((int) $businessId, $since, $until, ['store_ids' => $storeIds, 'source' => $this->source], $column)
             ->groupBy($column);
 
         $mapCommon = function (Collection $rows): array {
@@ -1280,14 +1224,7 @@ class DashboardController extends Controller
         [$since, $until] = $this->resolvePeriod($period, $request);
         $windowDays = (int) $since->diffInDays($until) + 1;
 
-        $rows = DailyStatsSummary::where('business_id', $businessId)
-            ->where('agent_id', $user->id)
-            ->whereNull('store_id')
-            ->whereNull('product_id')
-            ->whereNull('delivery_account_id')
-            ->whereBetween('stat_date', [$since, $until])
-            ->orderBy('stat_date')
-            ->get();
+        $rows = $this->metrics->daily((int) $businessId, $since, $until, ['agent_id' => $user->id]);
 
         $series = $this->zeroFilledSeries($rows, $since, $windowDays);
 

@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\DailyStatsSummary;
 use App\Models\PerformanceTarget;
 use App\Notifications\PerformanceWarningNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -8,24 +7,9 @@ use Illuminate\Support\Facades\Notification;
 
 uses(RefreshDatabase::class);
 
-function makeDailyStat(int $businessId, ?int $agentId, array $overrides = []): DailyStatsSummary
+function makeDailyStat(int $businessId, ?int $agentId, array $overrides = []): void
 {
-    return DailyStatsSummary::create([
-        'business_id' => $businessId,
-        'store_id' => null,
-        'product_id' => null,
-        'agent_id' => $agentId,
-        'stat_date' => now()->toDateString(),
-        'orders_count' => 0,
-        'assigned_count' => 0,
-        'confirmed_count' => 0,
-        'submitted_to_courier_count' => 0,
-        'delivered_count' => 0,
-        'returned_count' => 0,
-        'cancelled_count' => 0,
-        'refused_count' => 0,
-        ...$overrides,
-    ]);
+    makeOrdersFor(['business_id' => $businessId, 'agent_id' => $agentId, ...$overrides]);
 }
 
 test('an agent below their confirmation_rate target is warned, along with every admin', function () {

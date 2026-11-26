@@ -3,9 +3,11 @@
 use App\Models\Business;
 use App\Models\EcommercePlatform;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /*
@@ -115,4 +117,61 @@ function makeOrder(int $businessId, array $overrides = []): Order
         'confirmation_status' => 'new',
         ...$overrides,
     ]);
+}
+
+/**
+ * Create real orders that add up to the given dashboard figures — the
+ * same keys a daily_stats_summary row has. Dashboards count live from
+ * orders (see DashboardMetrics), so tests state the figures they want and
+ * get the orders behind them: so many still new, confirmed, in transit,
+ * delivered, returned or cancelled, all created on `stat_date`.
+ *
+ * @param  array<string, mixed>  $figures
+ */
+function makeOrdersFor(array $figures): void
+{
+    $delivered = (int) ($figures['delivered_count'] ?? 0);
+    $returned = (int) ($figures['returned_count'] ?? 0);
+    $cancelled = (int) ($figures['cancelled_count'] ?? 0);
+    $shipped = max((int) ($figures['submitted_to_courier_count'] ?? 0), $delivered + $returned);
+    $confirmed = max((int) ($figures['confirmed_count'] ?? 0), $shipped);
+    $orders = max((int) ($figures['orders_count'] ?? 0), $confirmed + $cancelled);
+
+    $states = [
+        [$delivered, ['confirmation_status' => 'submitted_to_courier', 'delivery_status' => 'delivered']],
+        [$returned, ['confirmation_status' => 'submitted_to_courier', 'delivery_status' => 'return_received']],
+        [$shipped - $delivered - $returned, ['confirmation_status' => 'submitted_to_courier', 'delivery_status' => 'in_transit']],
+        [$confirmed - $shipped, ['confirmation_status' => 'confirmed']],
+        [$cancelled, ['confirmation_status' => 'cancelled']],
+        [$orders - $confirmed - $cancelled, ['confirmation_status' => 'new']],
+    ];
+
+    $createdAt = Carbon::parse($figures['stat_date'] ?? today())->setTime(12, 0);
+
+    foreach ($states as [$count, $state]) {
+        for ($i = 0; $i < $count; $i++) {
+            $order = makeOrder($figures['business_id'], [
+                ...array_filter([
+                    'store_id' => $figures['store_id'] ?? null,
+                    'assigned_agent_id' => $figures['agent_id'] ?? null,
+                    'delivery_account_id' => $figures['delivery_account_id'] ?? null,
+                    'source_platform' => $figures['source_platform'] ?? null,
+                ]),
+                ...$state,
+            ]);
+
+            $order->forceFill(['created_at' => $createdAt])->saveQuietly();
+
+            if (isset($figures['product_id'])) {
+                OrderItem::create([
+                    'business_id' => $figures['business_id'],
+                    'order_id' => $order->id,
+                    'product_id' => $figures['product_id'],
+                    'product_name_snapshot' => 'Product',
+                    'quantity' => 1,
+                    'unit_price' => 100,
+                ]);
+            }
+        }
+    }
 }

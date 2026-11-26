@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\OrderStatusEvent;
 use App\Models\Scopes\BusinessScope;
 use App\Models\User;
+use App\Services\Operations\Dashboard\DashboardMetrics;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -49,17 +50,11 @@ class DashboardController extends Controller
         OrderConfirmationStatus::WHATSAPP_SENT,
     ];
 
-    private const CONFIRMED = [
-        OrderConfirmationStatus::CONFIRMED,
-        OrderConfirmationStatus::CONFIRMED_FOLLOWUP,
-        OrderConfirmationStatus::SUBMITTED_TO_COURIER,
-    ];
-
-    private const RETURNED = [
-        OrderDeliveryStatus::REFUSED,
-        OrderDeliveryStatus::RETURNED_IN_TRANSIT,
-        OrderDeliveryStatus::RETURN_RECEIVED,
-    ];
+    /**
+     * Shared with every other dashboard (see DashboardMetrics), so a
+     * business shows the same returned count here as on its own page.
+     */
+    private const RETURNED = DashboardMetrics::RETURNED;
 
     public function index(Request $request): Response
     {
@@ -182,7 +177,7 @@ class DashboardController extends Controller
             ->toBase()
             ->selectRaw('orders.business_id, count(*) as orders')
             ->selectRaw('sum(case when orders.confirmation_status in ('.$in(self::IN_PROGRESS).') then 1 else 0 end) as in_progress')
-            ->selectRaw('sum(case when orders.confirmation_status in ('.$in(self::CONFIRMED).') then 1 else 0 end) as confirmed')
+            ->selectRaw('sum(case when orders.confirmation_status in ('.$in(OrderConfirmationStatus::confirmedByCustomer()).') then 1 else 0 end) as confirmed')
             ->selectRaw("sum(case when orders.delivery_status = '".OrderDeliveryStatus::DELIVERED->value."' then 1 else 0 end) as delivered")
             ->selectRaw('sum(case when orders.delivery_status in ('.$in(self::RETURNED).') then 1 else 0 end) as returned')
             ->groupBy('orders.business_id')
@@ -304,7 +299,7 @@ class DashboardController extends Controller
             ->whereIn('orders.assigned_agent_id', $userIds)
             ->toBase()
             ->selectRaw('orders.assigned_agent_id as user_id, count(*) as orders')
-            ->selectRaw('sum(case when orders.confirmation_status in ('.implode(',', array_map(fn ($case) => "'{$case->value}'", self::CONFIRMED)).') then 1 else 0 end) as confirmed')
+            ->selectRaw('sum(case when orders.confirmation_status in ('.implode(',', array_map(fn ($case) => "'{$case->value}'", OrderConfirmationStatus::confirmedByCustomer())).') then 1 else 0 end) as confirmed')
             ->selectRaw("sum(case when orders.delivery_status = '".OrderDeliveryStatus::DELIVERED->value."' then 1 else 0 end) as delivered")
             ->groupBy('orders.assigned_agent_id')
             ->get()

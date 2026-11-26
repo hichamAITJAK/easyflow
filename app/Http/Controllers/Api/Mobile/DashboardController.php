@@ -6,12 +6,13 @@ use App\Http\Controllers\Concerns\FiltersOrdersByBucket;
 use App\Http\Controllers\Concerns\ScopesAgentAccess;
 use App\Http\Controllers\Controller;
 use App\Models\CommissionLedgerEntry;
-use App\Models\DailyStatsSummary;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\Operations\Dashboard\DashboardMetrics;
 use App\Services\Operations\Performance\AgentPerformanceEvaluator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 /**
  * The mobile Confirmation agent navigator's Dashboard tab (PRD UC-23).
@@ -21,38 +22,30 @@ use Illuminate\Http\Request;
  * nothing about other agents, stores, or products, which are the admin
  * dashboard's questions rather than an agent's.
  *
- * Rates come from daily_stats_summary, never a live aggregate over orders
- * (PRD: "Dashboards never query the live orders table"). The queue counts
- * are the exception and deliberately so: "how many leads are left" is a
- * question about the queue's state right now, not a historical statistic,
- * and it reuses the same bucket counts the Leads screen itself shows so
- * the two can never disagree.
+ * Totals come from DashboardMetrics — the same live calculation the web
+ * dashboards use, so the app and the website never disagree. The queue
+ * counts reuse the bucket counts the Leads screen itself shows.
  */
 class DashboardController extends Controller
 {
     use FiltersOrdersByBucket;
     use ScopesAgentAccess;
 
-    public function __construct(private readonly AgentPerformanceEvaluator $performance) {}
+    public function __construct(
+        private readonly AgentPerformanceEvaluator $performance,
+        private readonly DashboardMetrics $metrics,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
 
-        $totals = DailyStatsSummary::query()
-            ->where('business_id', $user->business_id)
-            ->where('agent_id', $user->id)
-            // Rows are written per store and per product as well as per
-            // agent; the store_id-null rows are the agent's own totals, so
-            // taking all of them would count the same order several times.
-            ->whereNull('store_id')
-            ->whereNull('product_id')
-            ->selectRaw('coalesce(sum(orders_count), 0) as handled')
-            ->selectRaw('coalesce(sum(confirmed_count), 0) as confirmed')
-            ->first();
+        // All time: the agent's every order, counted the same way as the
+        // web dashboards.
+        $rows = $this->metrics->daily($user->business_id, Carbon::create(2000), Carbon::today(), ['agent_id' => $user->id]);
 
-        $handled = (int) ($totals->handled ?? 0);
-        $confirmed = (int) ($totals->confirmed ?? 0);
+        $handled = (int) $rows->sum('orders_count');
+        $confirmed = (int) $rows->sum('confirmed_count');
 
         return response()->json([
             'totals' => [

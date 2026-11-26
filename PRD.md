@@ -85,10 +85,16 @@ into detailed use cases in section 6.
   connection service implements a shared interface for its domain and
   translates the provider's raw response into a shared DTO before returning
   it. See section 8 for the enforced rules.
-- **Analytics:** stats are pre-computed via a queued event listener (updates
-  near-real-time on relevant events) with a scheduled reconciliation job as
-  a correctness safety net. Dashboards never query the live `orders` table
-  directly for aggregates.
+- **Analytics:** every dashboard (admin, agent, super admin, mobile) and the
+  agent performance check read from one shared calculation,
+  `DashboardMetrics`, which counts live from the `orders` table by each
+  order's current status, and takes commissions from the commission ledger.
+  One calculation means the same business and period always show the same
+  numbers. *(Changed 2026-11: this replaces the pre-computed
+  `daily_stats_summary` table as the dashboards' source. The old table, its
+  queued listeners and the nightly rebuild still run, unused, until the
+  new numbers are trusted; then they are removed. Passages below that say
+  "pre-computed summary" describe that old source.)*
 
 ## 6. Detailed use cases
 

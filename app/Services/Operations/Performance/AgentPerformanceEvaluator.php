@@ -4,9 +4,9 @@ namespace App\Services\Operations\Performance;
 
 use App\Enums\PerformanceMetric;
 use App\Enums\UserRole;
-use App\Models\DailyStatsSummary;
 use App\Models\PerformanceTarget;
 use App\Models\User;
+use App\Services\Operations\Dashboard\DashboardMetrics;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -20,12 +20,13 @@ use Illuminate\Support\Collection;
  * the morning after a warning notification is worse than either answer
  * alone.
  *
- * Reads exclusively from DailyStatsSummary — PRD: UC-22 "reads from the
- * same pre-computed stats used for dashboards; it does not run its own
- * live aggregation".
+ * Reads from DashboardMetrics, the same calculation every dashboard
+ * uses, so a warning always matches what the agent sees on screen.
  */
 class AgentPerformanceEvaluator
 {
+    public function __construct(private readonly DashboardMetrics $metrics) {}
+
     /**
      * Every active target that applies to this agent, most specific first.
      *
@@ -99,15 +100,7 @@ class AgentPerformanceEvaluator
     {
         $since = Carbon::today()->subDays($target->period->days() - 1);
 
-        $rows = DailyStatsSummary::where('business_id', $target->business_id)
-            ->where('agent_id', $agent->id)
-            // Only the agent's own totals: the same orders are also
-            // recorded on business-wide and per-store rows, so including
-            // those would count them several times over.
-            ->whereNull('store_id')
-            ->whereNull('product_id')
-            ->where('stat_date', '>=', $since)
-            ->get();
+        $rows = $this->metrics->daily($target->business_id, $since, Carbon::today(), ['agent_id' => $agent->id]);
 
         [$numerator, $denominator] = match ($target->metric) {
             PerformanceMetric::CONFIRMATION_RATE => [$rows->sum('confirmed_count'), $rows->sum('orders_count')],

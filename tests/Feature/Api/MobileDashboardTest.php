@@ -2,23 +2,15 @@
 
 use App\Enums\OrderConfirmationStatus;
 use App\Models\CommissionLedgerEntry;
-use App\Models\DailyStatsSummary;
 use App\Models\PerformanceTarget;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
-function makeAgentStatRow(int $businessId, int $agentId, string $date, array $overrides = []): DailyStatsSummary
+function makeAgentStatRow(int $businessId, int $agentId, string $date, array $overrides = []): void
 {
-    return DailyStatsSummary::create([
-        'business_id' => $businessId,
-        'agent_id' => $agentId,
-        'store_id' => null,
-        'product_id' => null,
-        'stat_date' => $date,
-        ...$overrides,
-    ]);
+    makeOrdersFor(['business_id' => $businessId, 'agent_id' => $agentId, 'stat_date' => $date, ...$overrides]);
 }
 
 test('the dashboard reports all-time handled, confirmed and rate for the authenticated agent', function () {
@@ -114,16 +106,15 @@ test('another agent\'s stats never leak into the dashboard', function () {
     expect($response->json('totals.handled'))->toBe(0);
 });
 
-test('business-wide and per-store rows are excluded so orders are not counted twice', function () {
+test('orders of other agents or of nobody are left out of the totals', function () {
     [$user, $token] = actingAsConfirmationAgent();
     $store = makeStore($user->business_id);
     $date = Carbon::today()->toDateString();
 
-    // The same orders are recorded three ways by IncrementsDailyStats:
-    // business-wide, per-store, and per-agent. Only the last is this
-    // agent's own total.
+    // The business has other orders too, unassigned or in a store: only
+    // the agent's own count.
     makeAgentStatRow($user->business_id, $user->id, $date, ['orders_count' => 10, 'confirmed_count' => 6]);
-    DailyStatsSummary::create([
+    makeOrdersFor([
         'business_id' => $user->business_id,
         'agent_id' => null,
         'store_id' => null,
@@ -132,7 +123,7 @@ test('business-wide and per-store rows are excluded so orders are not counted tw
         'orders_count' => 40,
         'confirmed_count' => 25,
     ]);
-    DailyStatsSummary::create([
+    makeOrdersFor([
         'business_id' => $user->business_id,
         'agent_id' => null,
         'store_id' => $store->id,

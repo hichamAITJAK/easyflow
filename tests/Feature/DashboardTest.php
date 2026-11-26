@@ -8,7 +8,6 @@ use App\Enums\UserRole;
 use App\Models\CommissionLedgerEntry;
 use App\Models\CommissionRule;
 use App\Models\CourierSettlement;
-use App\Models\DailyStatsSummary;
 use App\Models\DeliveryAccount;
 use App\Models\DeliveryCourrier;
 use App\Models\Order;
@@ -152,7 +151,7 @@ test('kpi rates read confirmed over received and delivered over confirmed, summe
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
 
     foreach ([[40, 20, 8, 2], [60, 30, 12, 1]] as $index => [$orders, $confirmed, $delivered, $returned]) {
-        DailyStatsSummary::factory()->create([
+        makeOrdersFor([
             'business_id' => $admin->business_id,
             'stat_date' => today()->subDays($index + 1),
             'orders_count' => $orders,
@@ -185,12 +184,12 @@ test('kpi rates read confirmed over received and delivered over confirmed, summe
 test('deltas compare against the previous window of the same length', function () {
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
 
-    DailyStatsSummary::factory()->create([
+    makeOrdersFor([
         'business_id' => $admin->business_id,
         'stat_date' => today()->subDays(2),
         'orders_count' => 30,
     ]);
-    DailyStatsSummary::factory()->create([
+    makeOrdersFor([
         'business_id' => $admin->business_id,
         'stat_date' => today()->subDays(10),
         'orders_count' => 20,
@@ -300,10 +299,10 @@ test('a product delivering under half of its confirmed orders raises the low-del
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
     $product = Product::factory()->create(['business_id' => $admin->business_id, 'name' => 'Posture Corrector Pro']);
 
-    DailyStatsSummary::factory()->create([
+    makeOrdersFor([
         'business_id' => $admin->business_id,
         'product_id' => $product->id,
-        'stat_date' => today()->subDay(),
+        'stat_date' => today(),
         'orders_count' => 40,
         'confirmed_count' => 25,
         'delivered_count' => 10,
@@ -329,7 +328,7 @@ test('the breakdown shows only the selected stores', function () {
     $courier = DeliveryCourrier::factory()->create();
     $account = DeliveryAccount::factory()->create(['business_id' => $admin->business_id, 'courier_id' => $courier->id, 'label' => 'Ozon']);
 
-    $row = fn (array $scope, int $orders) => DailyStatsSummary::factory()->create([
+    $row = fn (array $scope, int $orders) => makeOrdersFor([
         'business_id' => $admin->business_id,
         'stat_date' => today()->subDay(),
         'orders_count' => $orders,
@@ -338,17 +337,9 @@ test('the breakdown shows only the selected stores', function () {
         ...$scope,
     ]);
 
-    // All-stores rows.
-    $row(['store_id' => $casa->id], 10);
-    $row(['store_id' => $rabat->id], 4);
-    $row(['product_id' => $serum->id], 10);
-    $row(['product_id' => $pillow->id], 4);
-    $row(['delivery_account_id' => $account->id], 14);
-    // Per-store rows: Casa sold only Serum, Rabat only Pillow.
-    $row(['store_id' => $casa->id, 'product_id' => $serum->id], 10);
-    $row(['store_id' => $rabat->id, 'product_id' => $pillow->id], 4);
-    $row(['store_id' => $casa->id, 'delivery_account_id' => $account->id], 10);
-    $row(['store_id' => $rabat->id, 'delivery_account_id' => $account->id], 4);
+    // Casa sold only Serum, Rabat only Pillow; one courier carried both.
+    $row(['store_id' => $casa->id, 'product_id' => $serum->id, 'delivery_account_id' => $account->id], 10);
+    $row(['store_id' => $rabat->id, 'product_id' => $pillow->id, 'delivery_account_id' => $account->id], 4);
 
     $this->actingAs($admin)->get(route('dashboard'))
         ->assertInertia(fn ($page) => $page
@@ -373,7 +364,7 @@ test('the source filter narrows the dashboard to orders from one platform or cha
     $faizat = makeStore($admin->business_id, ['name' => 'Faizat']);
     $shopify = $faizat->platform->slug;
 
-    $row = fn (array $scope, int $orders) => DailyStatsSummary::factory()->create([
+    $row = fn (array $scope, int $orders) => makeOrdersFor([
         'business_id' => $admin->business_id,
         'stat_date' => today()->subDay(),
         'orders_count' => $orders,
@@ -381,11 +372,7 @@ test('the source filter narrows the dashboard to orders from one platform or cha
         ...$scope,
     ]);
 
-    // Business-wide: 10 orders; 7 from the website, 3 from WhatsApp.
-    $row([], 10);
-    $row(['store_id' => $faizat->id], 10);
-    $row(['source_platform' => $shopify], 7);
-    $row(['source_platform' => 'whatsapp'], 3);
+    // 10 orders in all: 7 from the website, 3 from WhatsApp.
     $row(['store_id' => $faizat->id, 'source_platform' => $shopify], 7);
     $row(['store_id' => $faizat->id, 'source_platform' => 'whatsapp'], 3);
 
@@ -423,7 +410,7 @@ test('goal attainment averages each rate over its goal and grades it', function 
     $agent = User::factory()->create(['business_id' => $admin->business_id, 'role' => UserRole::CONFIRMATION_AGENT]);
 
     // conf 80/80 = 1.0, deliv 72.5/90 = 0.81 → 90% → Good (defaults 80 / 90)
-    DailyStatsSummary::factory()->create([
+    makeOrdersFor([
         'business_id' => $admin->business_id,
         'agent_id' => $agent->id,
         'stat_date' => today()->subDay(),
@@ -542,21 +529,19 @@ test('the agent delivery rate reads delivered over submitted, summed across the 
     // Lopsided again: a 1/1 perfect day and a 40/100 poor one. Averaging
     // the two stored per-day rates gives (100 + 40) / 2 = 70%. Summing the
     // counts gives 41/101 = 40.6% — what the agent actually delivered.
-    DailyStatsSummary::factory()->create([
+    makeOrdersFor([
         'business_id' => $agent->business_id,
         'agent_id' => $agent->id,
         'stat_date' => today()->subDays(2),
         'submitted_to_courier_count' => 1,
         'delivered_count' => 1,
-        'delivery_success_rate' => 100,
     ]);
-    DailyStatsSummary::factory()->create([
+    makeOrdersFor([
         'business_id' => $agent->business_id,
         'agent_id' => $agent->id,
         'stat_date' => today()->subDay(),
         'submitted_to_courier_count' => 100,
         'delivered_count' => 40,
-        'delivery_success_rate' => 40,
     ]);
 
     $this->actingAs($agent);
@@ -617,7 +602,7 @@ test('stat tile shares each divide by their own denominator', function () {
     // courier and 40 of those landed. Delivered must read 80% (40/50, what
     // shipped) and not 40% (40/100, everything assigned) — the agent is
     // not accountable for parcels that were never shipped.
-    DailyStatsSummary::factory()->create([
+    makeOrdersFor([
         'business_id' => $agent->business_id,
         'agent_id' => $agent->id,
         'stat_date' => today()->subDay(),
