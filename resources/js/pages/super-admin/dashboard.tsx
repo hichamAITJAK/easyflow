@@ -458,14 +458,40 @@ function BusinessesCard({ businesses }: Pick<Props, 'businesses'>) {
     const { t } = useTranslation();
     const { move, hide, node } = useChartTip();
     const totals = businesses.totals;
+    const totalOrders = businesses.rows.reduce((s, r) => s + r.orders, 0);
+    const confirmed = businesses.rows.reduce((s, r) => s + r.confirmed[0], 0);
+    const share = (count: number, of: number) =>
+        of > 0 ? +((count / of) * 100).toFixed(1) : 0;
+    // Same counts and rates as the table below, summed over the listed
+    // businesses: in progress and confirmed out of all orders, delivered
+    // and returned out of the confirmed ones.
     const segs = [
-        { l: t('In progress'), v: totals.inProgress, bg: C.mustard },
-        { l: t('Confirmed'), v: totals.confirmedPending, bg: C.orange },
-        { l: t('Delivered'), v: totals.delivered, bg: C.teal },
-        { l: t('Returned'), v: totals.returned, bg: C.red },
+        {
+            l: t('In progress'),
+            v: totals.inProgress,
+            pct: share(totals.inProgress, totalOrders),
+            bg: C.mustard,
+        },
+        {
+            l: t('Confirmed'),
+            v: confirmed,
+            pct: share(confirmed, totalOrders),
+            bg: C.orange,
+        },
+        {
+            l: t('Delivered'),
+            v: totals.delivered,
+            pct: share(totals.delivered, confirmed),
+            bg: C.teal,
+        },
+        {
+            l: t('Returned'),
+            v: totals.returned,
+            pct: share(totals.returned, confirmed),
+            bg: C.red,
+        },
     ];
     const base = segs.reduce((s, x) => s + x.v, 0);
-    const totalOrders = businesses.rows.reduce((s, r) => s + r.orders, 0);
     const flex = (pct: number) => ({ flex: `${pct} 1 0%`, minWidth: 96 });
     const count = businesses.rows.length;
 
@@ -500,15 +526,11 @@ function BusinessesCard({ businesses }: Pick<Props, 'businesses'>) {
                         <>
                             <div className="flex">
                                 {segs.map((s) => {
-                                    const pct = +((s.v / base) * 100).toFixed(
-                                        1,
-                                    );
-
                                     return (
                                         <div
                                             key={s.l}
                                             className="min-w-0"
-                                            style={flex(pct)}
+                                            style={flex(s.v)}
                                         >
                                             <p className="truncate text-sm text-muted-foreground">
                                                 {s.l}
@@ -520,29 +542,25 @@ function BusinessesCard({ businesses }: Pick<Props, 'businesses'>) {
                             </div>
                             <div className="flex h-11 overflow-hidden rounded-xl">
                                 {segs.map((s) => {
-                                    const pct = +((s.v / base) * 100).toFixed(
-                                        1,
-                                    );
-
                                     return (
                                         <div
                                             key={s.l}
                                             className="flex min-w-0 cursor-default items-center"
                                             style={{
-                                                ...flex(pct),
+                                                ...flex(s.v),
                                                 background: s.bg,
                                             }}
                                             onMouseMove={(e) =>
                                                 move(
                                                     e,
-                                                    `${s.v.toLocaleString()} ${t('orders')} · ${pct}%`,
+                                                    `${s.v.toLocaleString()} ${t('orders')} · ${s.pct}%`,
                                                     s.l,
                                                 )
                                             }
                                             onMouseLeave={hide}
                                         >
                                             <span className="truncate px-3 text-sm font-semibold text-white tabular-nums">
-                                                {pct}%
+                                                {s.pct}%
                                             </span>
                                         </div>
                                     );

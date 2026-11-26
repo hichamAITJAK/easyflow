@@ -278,6 +278,7 @@ class DashboardMetrics
             ? round(($row['delivered_count'] / $row['submitted_to_courier_count']) * 100, 2)
             : null;
 
+        
         return $row;
     }
 }
