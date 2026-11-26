@@ -166,3 +166,38 @@ test('a status we do not know is kept in the history as the courier wrote it, an
     expect($order->fresh()->delivery_status)->toBe(OrderDeliveryStatus::IN_TRANSIT)
         ->and(CourierTrackingEvent::withoutGlobalScopes()->where('order_id', $order->id)->latest('id')->value('status'))->toBe('Statut Inconnu Coliix');
 });
+
+test('an order already tracked skips a trailing note and takes the last real status', function () {
+    Http::fake(['my.coliix.com/*' => Http::response(coliixTrackAnswer(['Ramassé ', 'Mise en distribution ', 'Injoignable ', 'Reçu ', 'Client intéressé ']))]);
+    $admin = makeBusinessUser();
+    $order = makeOrder($admin->business_id, [
+        'delivery_account_id' => coliixAccount($admin->business_id)->id,
+        'courier_tracking_number' => 'ODA1026134228RO',
+        'confirmation_status' => 'submitted_to_courier',
+        'delivery_status' => OrderDeliveryStatus::READY_FOR_PICKUP,
+        'is_delivery_active' => true,
+    ]);
+
+    $this->artisan('orders:sync-delivery-statuses')->assertSuccessful();
+
+    expect($order->refresh()->delivery_status)->toBe(OrderDeliveryStatus::IN_TRANSIT);
+});
+
+test('"Client pas intéressé" is a failed attempt and "Programmé" a postponed delivery', function (string $last, OrderDeliveryStatus $expected) {
+    Http::fake(['my.coliix.com/*' => Http::response(coliixTrackAnswer(['Ramassé ', 'Mise en distribution ', $last]))]);
+    $admin = makeBusinessUser();
+    $order = makeOrder($admin->business_id, [
+        'delivery_account_id' => coliixAccount($admin->business_id)->id,
+        'courier_tracking_number' => 'ODA1026134228RO',
+        'confirmation_status' => 'submitted_to_courier',
+        'delivery_status' => OrderDeliveryStatus::READY_FOR_PICKUP,
+        'is_delivery_active' => true,
+    ]);
+
+    $this->artisan('orders:sync-delivery-statuses')->assertSuccessful();
+
+    expect($order->refresh()->delivery_status)->toBe($expected);
+})->with([
+    ['Client pas intéressé  ', OrderDeliveryStatus::DELIVERY_ATTEMPT_FAILED],
+    ['Programmé ', OrderDeliveryStatus::POSTPONED],
+]);

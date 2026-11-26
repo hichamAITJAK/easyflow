@@ -147,10 +147,10 @@ class SyncDeliveryStatusesCommand extends Command
      * key skips the ones already stored) and returns the status the order
      * should take.
      *
-     * An order already tracked follows the latest step, as before. An order
-     * with no delivery status yet takes the latest step that means a status
-     * (a note like "Client intéressé" maps to none), and "awaiting pickup"
-     * when the parcel only exists at the courier so far.
+     * The order takes the latest step that means a status: a note like
+     * "Client pas intéressé" maps to none and is skipped, so it never
+     * hides the real step before it. With no meaningful step at all, a
+     * tracked order keeps its status and a new one is "awaiting pickup".
      */
     private function syncHistory(Order $order, DeliveryCourierInterface&ProvidesTrackingHistory $courier): ?OrderDeliveryStatus
     {
@@ -178,25 +178,29 @@ class SyncDeliveryStatusesCommand extends Command
             'created_at' => now(),
         ], $steps, $mapped));
 
-        if ($order->delivery_status !== null) {
-            // The latest step decides. A label we don't know is kept in
-            // the history exactly as the courier wrote it, and the order's
-            // status is left as it is rather than failing the parcel.
-            $last = $steps[array_key_last($steps)]['status'];
+        // A label we don't know is kept in the history exactly as the
+        // courier wrote it, and never fails the parcel.
+        $last = $steps[array_key_last($steps)]['status'];
 
-            try {
-                return $courier->mapDeliveryStatus($last);
-            } catch (InvalidArgumentException) {
-                $this->warn("Order #{$order->id} [{$order->reference}]: unknown courier status [{$last}] kept in the history; status unchanged.");
-
-                return null;
-            }
+        try {
+            $courier->mapDeliveryStatus($last);
+        } catch (InvalidArgumentException) {
+            $this->warn("Order #{$order->id} [{$order->reference}]: unknown courier status [{$last}] kept in the history.");
         }
 
+        // The latest step that means a status decides. The very last step
+        // is often only a note ("Client pas intéressé", "Programmé"…),
+        // which says nothing about where the parcel is.
         foreach (array_reverse($mapped) as $status) {
             if ($status !== null) {
                 return $status;
             }
+        }
+
+        // Nothing meaningful yet: an order already tracked keeps its
+        // status; a new one starts as awaiting pickup.
+        if ($order->delivery_status !== null) {
+            return null;
         }
 
         return OrderDeliveryStatus::AWAITING_PICKUP;

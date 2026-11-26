@@ -58,15 +58,17 @@ class ColiixService implements DeliveryCourierInterface, ProvidesTrackingHistory
         $label = trim(preg_replace('/\s+\d{4}-\d{2}-\d{2}\s*$/', '', $status) ?? $status);
 
         return match ($label) {
-            'Nouveau Colis', 'Attente De Ramassage', 'Programmé',
-            'Client intéressé', 'Client pas intéressé', 'CLIENT PAS COMMENDE',
+            'Nouveau Colis', 'Attente De Ramassage',
+            'Client intéressé', 'CLIENT PAS COMMENDE',
             'Confirmer par le livreur', 'En cours', 'Boite Vocal',
             'Relancé nouveau client' => null,
             'Ramassé', 'Expédié', 'Reçu', 'En Voyage' => OrderDeliveryStatus::IN_TRANSIT,
             'Mise en distribution' => OrderDeliveryStatus::OUT_FOR_DELIVERY,
             'Pas de réponse', 'Deuxième Appel Pas Réponse', 'Troisième Appel Pas Réponse',
-            'Numero_Erroné', 'Injoignable', 'Hors-zone', 'Attende de relancer' => OrderDeliveryStatus::DELIVERY_ATTEMPT_FAILED,
-            'Reporté' => OrderDeliveryStatus::POSTPONED,
+            'Numero_Erroné', 'Injoignable', 'Hors-zone', 'Attende de relancer',
+            'Client pas intéressé' => OrderDeliveryStatus::DELIVERY_ATTEMPT_FAILED,
+            // "Programmé": the courier booked the delivery for another day.
+            'Reporté', 'Programmé' => OrderDeliveryStatus::POSTPONED,
             'Refusé' => OrderDeliveryStatus::REFUSED,
             'Livré' => OrderDeliveryStatus::DELIVERED,
             'Retourné', 'Demande de Retour', 'En retour par AMANA' => OrderDeliveryStatus::RETURNED_IN_TRANSIT,
