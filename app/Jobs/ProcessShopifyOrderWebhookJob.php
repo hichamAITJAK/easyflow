@@ -54,7 +54,7 @@ class ProcessShopifyOrderWebhookJob implements ShouldQueue
         }
 
         try {
-            $dto = ShopifyOrderDTO::fromArray($this->payload);
+            $dto = ShopifyOrderDTO::fromWebhook($this->payload);
         } catch (Throwable $e) {
             Log::error('Failed to parse Shopify order webhook payload.', [
                 'store_id' => $this->store->id,

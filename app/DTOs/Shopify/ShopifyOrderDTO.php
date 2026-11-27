@@ -113,6 +113,69 @@ readonly class ShopifyOrderDTO implements Arrayable
     }
 
     /**
+     * Build the order from an orders/create webhook.
+     *
+     * Webhooks arrive in Shopify's REST shape (snake_case keys, numeric
+     * ids) while "Load orders" reads the GraphQL shape fromArray() expects.
+     * The ids are turned into the same global ids GraphQL returns, so an
+     * order is the same row whichever way it reaches us — a bare numeric id
+     * would create a second, empty copy of an order already loaded.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function fromWebhook(array $payload): self
+    {
+        $gid = fn (string $type, mixed $id): ?string => $id === null || $id === ''
+            ? null
+            : "gid://shopify/{$type}/{$id}";
+
+        $shipping = $payload['shipping_address'] ?? $payload['billing_address'] ?? null;
+        $customer = $payload['customer'] ?? [];
+
+        return self::fromArray([
+            'id' => $payload['admin_graphql_api_id'] ?? $gid('Order', $payload['id'] ?? null) ?? '',
+            'name' => $payload['name'] ?? null,
+            'displayFulfillmentStatus' => $payload['fulfillment_status'] ?? null,
+            'displayFinancialStatus' => $payload['financial_status'] ?? null,
+            'total' => $payload['total_price'] ?? 0,
+            'subtotal' => $payload['subtotal_price'] ?? 0,
+            'delivery_cost' => $payload['total_shipping_price_set']['shop_money']['amount'] ?? 0,
+            'currency' => $payload['currency'] ?? null,
+            'customer' => [
+                'firstName' => $customer['first_name'] ?? null,
+                'lastName' => $customer['last_name'] ?? null,
+                'email' => $customer['email'] ?? $payload['email'] ?? null,
+                'phone' => $customer['phone'] ?? $payload['phone'] ?? null,
+            ],
+            'shippingAddress' => $shipping === null ? null : [
+                'firstName' => $shipping['first_name'] ?? null,
+                'lastName' => $shipping['last_name'] ?? null,
+                'address1' => $shipping['address1'] ?? null,
+                'address2' => $shipping['address2'] ?? null,
+                'city' => $shipping['city'] ?? null,
+                'province' => $shipping['province'] ?? null,
+                'country' => $shipping['country'] ?? null,
+                'zip' => $shipping['zip'] ?? null,
+                'phone' => $shipping['phone'] ?? null,
+                'company' => $shipping['company'] ?? null,
+            ],
+            'line_items' => array_map(fn (array $item) => [
+                'id' => $item['admin_graphql_api_id'] ?? $gid('LineItem', $item['id'] ?? null),
+                'product' => ['id' => $gid('Product', $item['product_id'] ?? null)],
+                'variant' => ['id' => $gid('ProductVariant', $item['variant_id'] ?? null)],
+                'title' => $item['title'] ?? '',
+                'variantTitle' => $item['variant_title'] ?? null,
+                'sku' => ($item['sku'] ?? '') !== '' ? $item['sku'] : null,
+                'quantity' => $item['quantity'] ?? 1,
+                'price' => $item['price'] ?? 0,
+            ], $payload['line_items'] ?? []),
+            'note' => $payload['note'] ?? null,
+            'createdAt' => $payload['created_at'] ?? null,
+            'updatedAt' => $payload['updated_at'] ?? null,
+        ]);
+    }
+
+    /**
      * @param array{
      *     orders?: array{edges?: array<int, array{node?: array<string, mixed>}>}|array<int, array<string, mixed>>|null,
      *     data?: array<int, array<string, mixed>>|null,

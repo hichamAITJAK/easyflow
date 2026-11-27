@@ -1,5 +1,6 @@
 <?php
 
+use App\DTOs\Shopify\ShopifyOrderDTO;
 use App\Enums\StoreConnectionStatus;
 use App\Jobs\ProcessShopifyOrderWebhookJob;
 use App\Jobs\ProcessYouCanOrderWebhookJob;
@@ -40,11 +41,12 @@ test('ProcessShopifyOrderWebhookJob creates an order when the store already has 
     ]);
 
     $job = new ProcessShopifyOrderWebhookJob($store, [
-        'id' => 'gid://shopify/Order/1',
+        'id' => 1,
+        'admin_graphql_api_id' => 'gid://shopify/Order/1',
         'name' => '#1001',
-        'createdAt' => '2024-01-15T10:30:00Z',
-        'customer' => ['firstName' => 'Jane', 'lastName' => 'Doe', 'phone' => '+212600000000'],
-        'shippingAddress' => ['address1' => '123 Main St', 'city' => 'Casablanca'],
+        'created_at' => '2024-01-15T10:30:00+01:00',
+        'customer' => ['first_name' => 'Jane', 'last_name' => 'Doe', 'phone' => '+212600000000'],
+        'shipping_address' => ['address1' => '123 Main St', 'city' => 'Casablanca'],
     ]);
     $job->withFakeQueueInteractions();
 
@@ -149,4 +151,46 @@ test('re-syncing an order sets confirmation_status to new only on first insert',
     expect($resynced->id)->toBe($order->id);
     expect($resynced->confirmation_status->value)->toBe('confirmed');
     expect((float) $resynced->total_amount)->toBe(150.0);
+});
+
+test('a Shopify order that came by webhook and is then loaded stays one order', function () {
+    Queue::fake();
+    $store = makeStoreForPlatform('Shopify');
+    Product::create([
+        'business_id' => $store->business_id,
+        'store_id' => $store->id,
+        'external_product_id' => 'gid://shopify/Product/1',
+        'name' => 'Widget',
+    ]);
+
+    // The webhook: REST shape, numeric ids.
+    $job = new ProcessShopifyOrderWebhookJob($store, [
+        'id' => 7001,
+        'name' => '#1004',
+        'total_price' => '618.00',
+        'customer' => ['first_name' => 'hicham', 'last_name' => 'test'],
+        'shipping_address' => ['address1' => 'DR AGRAYEZ', 'city' => 'TAROUDANT', 'phone' => '0671370000'],
+        'line_items' => [['id' => 9, 'product_id' => 1, 'title' => 'Widget', 'quantity' => 2, 'price' => '309.00']],
+    ]);
+    $job->withFakeQueueInteractions();
+    $job->handle(app(OrderSyncService::class));
+
+    $order = Order::where('store_id', $store->id)->sole();
+
+    expect($order->external_order_id)->toBe('gid://shopify/Order/7001')
+        ->and($order->customer_name)->toBe('hicham test')
+        ->and((float) $order->total_amount)->toBe(618.0)
+        ->and($order->customer_city)->toBe('TAROUDANT')
+        ->and($order->items()->sole()->product_id)->not->toBeNull();
+
+    // "Load orders": the same order, GraphQL shape.
+    app(OrderSyncService::class)->syncOne($store, ShopifyOrderDTO::fromArray([
+        'id' => 'gid://shopify/Order/7001',
+        'name' => '#1004',
+        'totalPriceSet' => ['shopMoney' => ['amount' => '618.00', 'currencyCode' => 'MAD']],
+        'customer' => ['firstName' => 'hicham', 'lastName' => 'test'],
+        'shippingAddress' => ['address1' => 'DR AGRAYEZ', 'city' => 'TAROUDANT', 'phone' => '0671370000'],
+    ])->toArray());
+
+    expect(Order::where('store_id', $store->id)->count())->toBe(1);
 });
