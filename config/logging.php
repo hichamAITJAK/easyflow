@@ -73,6 +73,16 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // The hourly courier status sync, kept out of laravel.log so one
+        // run can be read on its own: a file per day, each line dated.
+        'delivery_sync' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/delivery-sync.log'),
+            'level' => 'debug',
+            'days' => 14,
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),

@@ -13,11 +13,15 @@ use App\Services\Operations\Orders\OrderService;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use Throwable;
 
 class SyncDeliveryStatusesCommand extends Command
 {
+    /** The log channel (storage/logs/delivery-sync-YYYY-MM-DD.log). */
+    private const LOG_CHANNEL = 'delivery_sync';
+
     /**
      * The name and signature of the console command.
      *
@@ -56,6 +60,11 @@ class SyncDeliveryStatusesCommand extends Command
     public function handle(): int
     {
         $businessId = $this->option('business');
+
+        Log::channel(self::LOG_CHANNEL)->info('Sync started.', array_filter([
+            'business' => $businessId,
+            'history' => $this->option('history'),
+        ]));
 
         // Parcels still on their way, plus orders that carry a tracking
         // number but have no delivery status yet (a parcel created outside
@@ -129,7 +138,27 @@ class SyncDeliveryStatusesCommand extends Command
             $this->info("{$account->label} ({$account->courier->name}): {$checked} checked, {$updated} updated.");
         }
 
+        Log::channel(self::LOG_CHANNEL)->info('Sync finished.', [
+            'orders' => $orders->count(),
+            'failures' => $failures,
+        ]);
+
         return $failures > 0 ? self::FAILURE : self::SUCCESS;
+    }
+
+    /**
+     * Everything the command prints also goes to its own log file, so a
+     * scheduled run nobody watched can still be read afterwards.
+     */
+    public function line($string, $style = null, $verbosity = null): void
+    {
+        parent::line($string, $style, $verbosity);
+
+        Log::channel(self::LOG_CHANNEL)->log(match ($style) {
+            'error' => 'error',
+            'warning' => 'warning',
+            default => 'info',
+        }, (string) $string);
     }
 
     /**
