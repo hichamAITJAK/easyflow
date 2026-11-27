@@ -40,8 +40,8 @@ export default function StoresConnected({ store }: { store: Store }) {
                     </div>
 
                     <div className="relative">
-                        <div className="flex size-14 items-center justify-center rounded-full bg-sidebar-primary text-sidebar-primary-foreground">
-                            <AppLogoIcon className="size-7 fill-current text-white dark:text-black" />
+                        <div className="flex size-14 items-center justify-center rounded-full border bg-white">
+                            <AppLogoIcon className="size-11" />
                         </div>
                         <div className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border-2 border-background bg-success">
                             <Check

@@ -75,8 +75,8 @@ export default function StoresIndex({ stores }: { stores: StoreSummary[] }) {
                                         ))}
                                     </div>
 
-                                    <div className="flex size-12 items-center justify-center rounded-full bg-sidebar-primary text-sidebar-primary-foreground">
-                                        <AppLogoIcon className="size-6 fill-current text-white dark:text-black" />
+                                    <div className="flex size-12 items-center justify-center rounded-full border bg-white">
+                                        <AppLogoIcon className="size-9" />
                                     </div>
                                 </div>
                             </EmptyMedia>
