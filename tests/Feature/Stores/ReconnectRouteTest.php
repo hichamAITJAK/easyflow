@@ -3,6 +3,7 @@
 use App\Enums\StoreConnectionStatus;
 use App\Enums\UserRole;
 use App\Models\EcommercePlatform;
+use App\Models\ShopifyConnectionRequest;
 use App\Models\Store;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -74,4 +75,33 @@ test('the reconnect parameter cannot surface another business store', function (
         ->get(route('stores.create', ['reconnect' => $store->id]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('reconnecting', null));
+});
+
+test('reconnecting a Shopify store reuses its saved app keys', function () {
+    [$store, $admin] = makeStoreOnPlatform('Shopify', [
+        'api_credentials' => json_encode(['access_token' => 'old', 'client_id' => 'my-app-id', 'client_secret' => 'my-app-secret']),
+    ]);
+
+    $response = $this->actingAs($admin)->get(route('stores.reconnect', $store));
+
+    $pending = ShopifyConnectionRequest::where('business_id', $admin->business_id)->sole();
+
+    expect($pending->shop)->toBe('acme')
+        ->and($pending->client_id)->toBe('my-app-id')
+        ->and($pending->client_secret)->toBe('my-app-secret');
+
+    $location = $response->headers->get('Location');
+
+    expect($location)->toStartWith('https://acme.myshopify.com/admin/oauth/authorize')
+        ->toContain('client_id=my-app-id')
+        ->toContain('state='.$pending->state);
+});
+
+test('a Shopify store with no app keys is sent back to enter them', function () {
+    config(['services.shopify.client_id' => null, 'services.shopify.client_secret' => null]);
+    [$store, $admin] = makeStoreOnPlatform('Shopify');
+
+    $this->actingAs($admin)
+        ->get(route('stores.reconnect', $store))
+        ->assertRedirect(route('stores.index'));
 });

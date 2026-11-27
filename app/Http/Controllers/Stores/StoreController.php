@@ -8,7 +8,9 @@ use App\Events\Store\StoreDeleting;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Stores\DeleteStoreRequest;
 use App\Models\EcommercePlatform;
+use App\Models\ShopifyConnectionRequest;
 use App\Models\Store;
+use App\Services\Connectivity\Shopify\ShopifyCredentials;
 use App\Services\Operations\EcomPlatforms\LightfunnelsService;
 use App\Services\Operations\EcomPlatforms\ShopifyService;
 use App\Services\Operations\EcomPlatforms\YouCanService;
@@ -153,10 +155,7 @@ class StoreController extends Controller
             // The shop domain is what Shopify authorizes against, and this
             // store already knows its own — the merchant should not have to
             // retype it to fix a connection they already made.
-            EcomPlatform::SHOPIFY => (new ShopifyService)->connect(
-                $store->business_id,
-                $this->shopifyDomainFor($store),
-            ),
+            EcomPlatform::SHOPIFY => $this->shopifyAuthorizeUrlFor($store),
             default => null,
         };
 
@@ -170,6 +169,39 @@ class StoreController extends Controller
         }
 
         return redirect()->away($url);
+    }
+
+    /**
+     * Shopify's authorize URL for a store that is already connected.
+     *
+     * Each Shopify store connects with the merchant's own app, so there is
+     * no platform-wide link to send them to. The store still holds the app
+     * keys it was connected with: they are put back into a pending request,
+     * exactly as the connect form would, and the usual callback finishes
+     * the job. Null when the store has no keys to reuse, so the merchant is
+     * told to enter them again.
+     */
+    private function shopifyAuthorizeUrlFor(Store $store): ?string
+    {
+        $keys = ShopifyCredentials::fromStore($store);
+
+        if ($keys->clientId === '' || $keys->clientSecret === '') {
+            return null;
+        }
+
+        $pending = ShopifyConnectionRequest::updateOrCreate(
+            [
+                'business_id' => $store->business_id,
+                'shop' => ShopifyService::normalizeShop($this->shopifyDomainFor($store)),
+            ],
+            [
+                'client_id' => $keys->clientId,
+                'client_secret' => $keys->clientSecret,
+                'state' => Str::random(40),
+            ],
+        );
+
+        return (new ShopifyService)->authorizationUrlFor($pending);
     }
 
     /**
