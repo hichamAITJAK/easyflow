@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureAccountStillUsable;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\PreventPageCaching;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -61,6 +62,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->web(append: [
+            // First, so it also marks redirects and error pages.
+            PreventPageCaching::class,
             HandleAppearance::class,
             SetLocale::class,
             HandleInertiaRequests::class,
