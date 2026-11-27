@@ -18,7 +18,7 @@ Schedule::command('queue:work --stop-when-empty --max-time=50')
 // Most couriers give no webhook for delivery status changes, so this is
 // what keeps orders.delivery_status from going stale once a parcel ships.
 Schedule::command('orders:sync-delivery-statuses')
-    ->hourly()
+    ->everyThirtyMinutes()
     ->withoutOverlapping();
 
 // UC-22: once a day is enough for a rolling confirmation/delivery-success
