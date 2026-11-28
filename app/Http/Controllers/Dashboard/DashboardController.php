@@ -720,7 +720,8 @@ class DashboardController extends Controller
                 $conf = $this->pct((int) $agentRows->sum('confirmed_count'), (int) $agentRows->sum('orders_count'));
                 $deliv = $this->pct((int) $agentRows->sum('delivered_count'), (int) $agentRows->sum('confirmed_count'));
                 // Each agent against their own targets, where they have some.
-                $attainment = $this->attainment($conf, $deliv, [...$businessGoals, ...($ownGoals[$agentId] ?? [])]);
+                $agentGoals = [...$businessGoals, ...($ownGoals[$agentId] ?? [])];
+                $attainment = $this->attainment($conf, $deliv, $agentGoals);
 
                 return [
                     'id' => $agentId,
@@ -729,6 +730,8 @@ class DashboardController extends Controller
                     'status' => $this->attainmentStatus($attainment),
                     'confPct' => $conf,
                     'delivPct' => $deliv,
+                    'confGoal' => $agentGoals['conf'],
+                    'delivGoal' => $agentGoals['deliv'],
                 ];
             })
             ->filter()

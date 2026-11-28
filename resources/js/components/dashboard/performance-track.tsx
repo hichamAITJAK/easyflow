@@ -30,6 +30,9 @@ export interface PerfAgentRow {
     status: Status;
     confPct: number;
     delivPct: number;
+    /** This agent's own goals: custom targets, else the business ones. */
+    confGoal: number;
+    delivGoal: number;
 }
 export type PerfView =
     | {
@@ -529,9 +532,9 @@ export function PerformanceTrack({
                                                 </p>
                                                 <p className="truncate font-mono text-[11px] text-muted-foreground">
                                                     {t('Conf')} {a.confPct}% /{' '}
-                                                    {performance.goals.conf} ·{' '}
-                                                    {t('Deliv')} {a.delivPct}% /{' '}
-                                                    {performance.goals.deliv}
+                                                    {a.confGoal} · {t('Deliv')}{' '}
+                                                    {a.delivPct}% /{' '}
+                                                    {a.delivGoal}
                                                 </p>
                                             </div>
                                             <StatusBadge

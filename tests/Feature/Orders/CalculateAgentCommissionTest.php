@@ -283,3 +283,59 @@ test('a product with its own rule is paid next to the default rule, each once', 
     expect(earnedEntriesFor($order->id))->toBe(2)
         ->and(earnedTotalFor($order->id))->toBe(17.0);
 });
+
+test('commissions:fix-double-payments removes the extra payments of a fixed commission, after a preview', function () {
+    [$admin, $agent, $order] = makeCommissionableOrder(ruleOverrides: ['amount_type' => 'fixed', 'amount' => 12]);
+    $rule = CommissionRule::withoutGlobalScope(BusinessScope::class)->where('user_id', $agent->id)->sole();
+
+    $entry = fn (array $overrides = []) => CommissionLedgerEntry::create([
+        'business_id' => $admin->business_id,
+        'user_id' => $agent->id,
+        'order_id' => $order->id,
+        'commission_rule_id' => $rule->id,
+        'amount' => 12,
+        'entry_type' => 'earned',
+        ...$overrides,
+    ]);
+
+    // The old bug: one payment per product line, plus a real upsell entry.
+    $kept = $entry();
+    $entry();
+    $entry();
+    $entry(['description' => 'Upsell +100.00 MAD', 'amount' => 5]);
+
+    $this->artisan('commissions:fix-double-payments')->assertSuccessful();
+
+    expect(earnedEntriesFor($order->id))->toBe(4);
+
+    $this->artisan('commissions:fix-double-payments', ['--fix' => true])->assertSuccessful();
+
+    expect(earnedEntriesFor($order->id))->toBe(2)
+        ->and(earnedTotalFor($order->id))->toBe(17.0)
+        ->and(CommissionLedgerEntry::withoutGlobalScope(BusinessScope::class)->whereKey($kept->id)->exists())->toBeTrue();
+
+    // Nothing left to do the second time.
+    $this->artisan('commissions:fix-double-payments', ['--fix' => true])->assertSuccessful();
+
+    expect(earnedEntriesFor($order->id))->toBe(2);
+});
+
+test('commissions:fix-double-payments leaves percentage rules and invoiced payments alone', function () {
+    [$admin, $agent, $order] = makeCommissionableOrder(ruleOverrides: ['amount_type' => 'percentage', 'amount' => 10]);
+    $rule = CommissionRule::withoutGlobalScope(BusinessScope::class)->where('user_id', $agent->id)->sole();
+
+    foreach ([1, 2] as $line) {
+        CommissionLedgerEntry::create([
+            'business_id' => $admin->business_id,
+            'user_id' => $agent->id,
+            'order_id' => $order->id,
+            'commission_rule_id' => $rule->id,
+            'amount' => 10,
+            'entry_type' => 'earned',
+        ]);
+    }
+
+    $this->artisan('commissions:fix-double-payments', ['--fix' => true])->assertSuccessful();
+
+    expect(earnedEntriesFor($order->id))->toBe(2);
+});

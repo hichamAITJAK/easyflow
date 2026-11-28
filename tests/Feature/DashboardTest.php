@@ -1032,6 +1032,8 @@ test('the Performance track measures a selected agent against their own targets'
             ->where('performance.goals.conf', 80)
             ->where('performance.view.agents.0.name', $agent->name)
             ->where('performance.view.agents.0.attainmentPct', 100)
+            ->where('performance.view.agents.0.confGoal', 50)
+            ->where('performance.view.agents.1.confGoal', 80)
             ->where('performance.view.agents.1.attainmentPct', 59)
             ->etc());
 });
