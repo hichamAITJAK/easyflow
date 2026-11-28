@@ -95,6 +95,8 @@ class ShopifyOrderService extends ShopifyHttpClient
                                     originalUnitPriceSet {
                                         shopMoney { amount currencyCode }
                                     }
+                                    product { id }
+                                    variant { id }
                                 }
                             }
                         }

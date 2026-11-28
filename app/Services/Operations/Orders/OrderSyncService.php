@@ -74,7 +74,8 @@ class OrderSyncService
         }
 
         $productsByExternalId = Product::where('store_id', $store->id)
-            ->get(['id', 'external_product_id', 'is_test'])
+            // name: the fallback match for a line that names no product id.
+            ->get(['id', 'external_product_id', 'name', 'is_test'])
             ->keyBy('external_product_id');
 
         $variantsByProductId = $this->loadVariantsByProductId($productsByExternalId);
@@ -395,14 +396,24 @@ class OrderSyncService
      */
     private function matchProductByName(Collection $productsByExternalId, array $lineItem): ?Product
     {
-        $title = trim((string) ($lineItem['title'] ?? ''));
+        $title = self::nameKey((string) ($lineItem['title'] ?? ''));
 
         if ($title === '') {
             return null;
         }
 
         return $productsByExternalId->first(
-            fn (Product $product) => mb_strtolower(trim((string) $product->name)) === mb_strtolower($title)
+            fn (Product $product) => self::nameKey((string) $product->name) === $title
         );
+    }
+
+    /**
+     * A product name as a comparison key: lowercase with every space and
+     * punctuation mark dropped, so "Robe Longue  Oversize", "Robe Longue
+     * Oversize" and a title carrying a non-breaking space are one name.
+     */
+    public static function nameKey(string $name): string
+    {
+        return (string) preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($name));
     }
 }

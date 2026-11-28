@@ -1,9 +1,11 @@
 <?php
 
+use App\DTOs\Shopify\ShopifyOrderDTO;
 use App\Enums\StoreConnectionStatus;
 use App\Interfaces\EcomPlatformInterface;
 use App\Models\EcommercePlatform;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Store;
@@ -357,4 +359,90 @@ test('a locally-edited variant sku survives a re-sync', function () {
     $variant->refresh();
     expect($variant->sku)->toBe('COURIER-SKU');
     expect((float) $variant->price)->toBe(150.0);
+});
+
+test('loading orders links a line that names no product id by its title, whatever the spacing', function () {
+    $store = makeSyncStore();
+    $product = Product::create([
+        'business_id' => $store->business_id,
+        'store_id' => $store->id,
+        'external_product_id' => 'gid://shopify/Product/6',
+        'name' => 'Robe Longue Oversize',
+    ]);
+
+    $platform = new FakePlatform(orders: [
+        new FakeAsset([
+            'id' => 'order-1',
+            'customer_name' => 'Customer',
+            'customer_phone' => '+212600000004',
+            'total' => 199,
+            'created_at' => '2026-07-15T00:00:00Z',
+            // No product id, and the title lost a space on the way.
+            'line_items' => [
+                ['product_id' => null, 'title' => 'Robe  LongueOversize', 'variant_title' => 'Gray', 'quantity' => 1],
+            ],
+        ]),
+    ]);
+
+    (new OrderSyncService(managerReturning($platform)))->syncStore($store);
+
+    $item = Order::where('external_order_id', 'order-1')->firstOrFail()->items()->firstOrFail();
+
+    expect($item->product_id)->toBe($product->id);
+});
+
+test('a Shopify order list carries the product id of each line', function () {
+    $orders = ShopifyOrderDTO::fromList(['orders' => ['edges' => [['node' => [
+        'id' => 'gid://shopify/Order/1',
+        'name' => '#1001',
+        'lineItems' => ['edges' => [['node' => [
+            'id' => 'gid://shopify/LineItem/9',
+            'title' => 'Robe Longue Oversize',
+            'variantTitle' => 'Gray',
+            'quantity' => 2,
+            'product' => ['id' => 'gid://shopify/Product/6'],
+            'variant' => ['id' => 'gid://shopify/ProductVariant/61'],
+        ]]]],
+    ]]]]]);
+
+    expect($orders[0]->toArray()['line_items'][0])
+        ->toMatchArray(['product_id' => 'gid://shopify/Product/6', 'variant_id' => 'gid://shopify/ProductVariant/61']);
+
+    // The query itself has to ask for them.
+    $query = file_get_contents(app_path('Services/Connectivity/Shopify/ShopifyOrderService.php'));
+
+    expect($query)->toContain('product { id }')->toContain('variant { id }');
+});
+
+test('orders:relink-items links lines back to their product by name, after a preview', function () {
+    $store = makeSyncStore();
+    $product = Product::create([
+        'business_id' => $store->business_id,
+        'store_id' => $store->id,
+        'external_product_id' => 'gid://shopify/Product/5',
+        'name' => 'Abaya faizat new edition',
+    ]);
+
+    $order = makeOrder($store->business_id, ['store_id' => $store->id]);
+
+    $line = fn (string $name) => OrderItem::create([
+        'business_id' => $store->business_id,
+        'order_id' => $order->id,
+        'product_id' => null,
+        'product_name_snapshot' => $name,
+        'quantity' => 1,
+        'unit_price' => 220,
+    ]);
+
+    $lost = $line('Abaya faizat new edition (Brown)');
+    $unknown = $line('Something we never sold (Red)');
+
+    $this->artisan('orders:relink-items')->assertSuccessful();
+
+    expect($lost->fresh()->product_id)->toBeNull();
+
+    $this->artisan('orders:relink-items', ['--fix' => true])->assertSuccessful();
+
+    expect($lost->fresh()->product_id)->toBe($product->id)
+        ->and($unknown->fresh()->product_id)->toBeNull();
 });
