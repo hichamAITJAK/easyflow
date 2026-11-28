@@ -272,6 +272,10 @@ export default function FulfillmentIndex({
                         <ScannerView
                             onScan={handleScan}
                             busy={busy || confirming}
+                            // No focus on the tracking field by itself: on
+                            // a phone it opens the keyboard over the camera
+                            // after every scan.
+                            autoFocus={false}
                         />
 
                         {result && (
