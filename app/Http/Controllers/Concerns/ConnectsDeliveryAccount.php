@@ -14,6 +14,7 @@ use App\Services\Connectivity\Onessta\OnesstaClient;
 use App\Services\Connectivity\OzonExpress\OzonExpressClient;
 use App\Services\Connectivity\Sendit\AuthService;
 use App\Services\Connectivity\Sendit\DistrictService;
+use App\Services\Operations\Couriers\CourierTariffService;
 use App\Services\Operations\Couriers\OnesstaService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\ConnectionException;
@@ -168,6 +169,7 @@ trait ConnectsDeliveryAccount
                 'label' => $data['label'],
                 'api_credentials' => json_encode($credentials),
                 'webhook_secret' => $courier->slug === Courier::HAVANA->value ? (trim((string) ($data['webhook_secret'] ?? '')) ?: null) : null,
+                'tariff' => CourierTariffService::clean($data) ?: null,
                 'status' => $status,
                 'is_default' => ! DeliveryAccount::where('business_id', $businessId)->exists(),
             ]);

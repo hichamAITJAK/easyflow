@@ -43,6 +43,10 @@ class StoreDeliveryAccountRequest extends FormRequest
             // Havana only: the secret its dashboard shows next to the webhook
             // URL. Optional — without it statuses still arrive by polling.
             'webhook_secret' => ['nullable', 'string', 'max:255'],
+            // The business's own prices, for couriers that quote none
+            // (see CourierTariffService). Empty means "none of my own".
+            'max_delivery' => ['nullable', 'numeric', 'min:0', 'max:9999'],
+            'refused' => ['nullable', 'numeric', 'min:0', 'max:9999'],
         ];
     }
 

@@ -18,6 +18,15 @@ export type DeliveryCourrierCity = {
 
 export type CitiesByCourier = Record<string, DeliveryCourrierCity[]>;
 
+/**
+ * The business's own prices on a courier account. Every key is optional:
+ * a missing price means "none of my own", not zero.
+ */
+export type DeliveryTariff = {
+    max_delivery?: number;
+    refused?: number;
+};
+
 export type DeliveryAccount = {
     id: number;
     business_id: number;
@@ -26,6 +35,7 @@ export type DeliveryAccount = {
     label: string;
     is_default: boolean;
     status: DeliveryAccountStatus;
+    tariff?: DeliveryTariff | null;
     courier?: DeliveryCourrier;
     collect_city?: DeliveryCourrierCity | null;
     created_at: string;

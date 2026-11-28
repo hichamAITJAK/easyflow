@@ -13,6 +13,7 @@ use App\Services\Connectivity\Onessta\OnesstaClient;
 use App\Services\Connectivity\OzonExpress\OzonExpressClient;
 use App\Services\Connectivity\Sendit\AuthService;
 use App\Services\Connectivity\Sendit\DistrictService;
+use App\Services\Operations\Couriers\CourierTariffService;
 use App\Services\Operations\Couriers\HavanaService;
 use App\Services\Operations\Couriers\OnesstaService;
 use Illuminate\Console\Command;
@@ -69,6 +70,14 @@ class SyncCourierCitiesCommand extends Command
                 };
 
                 $this->info("{$courier->value}: synced {$count} cities.");
+
+                // A courier's public price list ships as files next to its
+                // city list, and is reloaded with it.
+                $prices = app(CourierTariffService::class)->loadPublicRates($courier);
+
+                if ($prices > 0) {
+                    $this->info("{$courier->value}: loaded {$prices} prices.");
+                }
             } catch (RuntimeException $e) {
                 $this->warn("{$courier->value}: skipped ({$e->getMessage()})");
             } catch (\Throwable $e) {

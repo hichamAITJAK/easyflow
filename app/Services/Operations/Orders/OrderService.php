@@ -32,6 +32,7 @@ use App\Models\ProductVariant;
 use App\Models\Scopes\BusinessScope;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\Operations\Couriers\CourierTariffService;
 use App\Services\Operations\Couriers\OnesstaService;
 use App\Services\Operations\IntegrationManagerService;
 use App\Support\PhoneNumber;
@@ -55,6 +56,7 @@ class OrderService
         private readonly OrderSyncService $orderSync,
         private readonly IntegrationManagerService $manager = new IntegrationManagerService,
         private readonly ParcelProductsBuilder $parcelProducts = new ParcelProductsBuilder,
+        private readonly CourierTariffService $tariffs = new CourierTariffService,
     ) {}
 
     /**
@@ -343,6 +345,12 @@ class OrderService
         } elseif ($newStatus === OrderDeliveryStatus::RETURN_RECEIVED) {
             $attributes['return_received_at'] = now();
         }
+
+        // What the parcel costs is only known once it has an outcome, so
+        // it is settled here, with the status, for accounts whose prices
+        // come from price lists (see CourierTariffService). Null leaves
+        // the courier's own quote untouched.
+        $attributes = [...$attributes, ...($this->tariffs->costsFor($order, $newStatus) ?? [])];
 
         $order->update($attributes);
 

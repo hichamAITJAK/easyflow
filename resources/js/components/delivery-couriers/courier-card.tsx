@@ -7,6 +7,7 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useTranslation } from '@/hooks/use-translation';
@@ -22,9 +23,11 @@ import type { DeliveryAccount } from '@/types';
 export function CourierCard({
     account,
     onDelete,
+    onEditPrices,
 }: {
     account: DeliveryAccount;
     onDelete: (account: DeliveryAccount) => void;
+    onEditPrices: (account: DeliveryAccount) => void;
 }) {
     const { t } = useTranslation();
 
@@ -98,6 +101,12 @@ export function CourierCard({
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                                onSelect={() => onEditPrices(account)}
+                            >
+                                {t('Delivery prices')}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
                             <DropdownMenuItem
                                 variant="destructive"
                                 onSelect={() => onDelete(account)}

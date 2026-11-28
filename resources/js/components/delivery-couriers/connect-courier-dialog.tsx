@@ -2,6 +2,7 @@ import { Form } from '@inertiajs/react';
 import { Check, ChevronsUpDown, Copy, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import DeliveryCourrierConnectionController from '@/actions/App/Http/Controllers/DeliveryCouriers/DeliveryCourrierConnectionController';
+import { PriceInput } from '@/components/delivery-couriers/price-input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -38,6 +39,12 @@ import { useClipboard } from '@/hooks/use-clipboard';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import type { CitiesByCourier, DeliveryCourrier } from '@/types';
+
+/**
+ * Couriers whose API quotes no price: the cost of their parcels can only
+ * come from the business's own prices, so the form asks for them.
+ */
+const NO_API_PRICE = ['Coliix', 'Ameex'];
 
 export function ConnectCourierDialog({
     open,
@@ -568,6 +575,40 @@ export function ConnectCourierDialog({
                                             </AlertDescription>
                                         </Alert>
                                     </>
+                                )}
+                                {NO_API_PRICE.includes(courier.slug) && (
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <Field>
+                                            <FieldLabel htmlFor="max_delivery">
+                                                {t('Maximum delivery price')}
+                                            </FieldLabel>
+                                            <PriceInput
+                                                id="max_delivery"
+                                                name="max_delivery"
+                                            />
+                                            <FieldError>
+                                                {errors.max_delivery}
+                                            </FieldError>
+                                        </Field>
+                                        <Field>
+                                            <FieldLabel htmlFor="refused">
+                                                {t('Refused parcel price')}
+                                            </FieldLabel>
+                                            <PriceInput
+                                                id="refused"
+                                                name="refused"
+                                            />
+                                            <FieldError>
+                                                {errors.refused}
+                                            </FieldError>
+                                        </Field>
+                                        <FieldDescription className="sm:col-span-2">
+                                            {t(
+                                                ':name sends no prices, so the cost of each parcel comes from these. A city where its own price is lower than your maximum keeps the lower price. You can change them later.',
+                                                { name: courier.name },
+                                            )}
+                                        </FieldDescription>
+                                    </div>
                                 )}
                             </FieldGroup>
 

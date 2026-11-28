@@ -203,7 +203,9 @@ class CashTrackingController extends Controller
             ->selectRaw('sum(case when delivery_status = ? then 1 else 0 end) as delivered', [$delivered])
             ->selectRaw("sum(case when delivery_status in ({$returned}) then 1 else 0 end) as returned")
             ->selectRaw('sum(case when delivery_status = ? then total_amount else 0 end) as collected', [$delivered])
-            ->selectRaw('sum(case when delivery_status = ? then coalesce(delivery_cost, 0) else 0 end) as delivery_cost', [$delivered])
+            // What the carrier charged: the delivery price of delivered
+            // parcels, plus what refused and returned ones cost.
+            ->selectRaw('sum(case when delivery_status = ? then coalesce(delivery_cost, 0) else 0 end) + sum(coalesce(refused_cost, 0) + coalesce(returned_cost, 0)) as delivery_cost', [$delivered])
             ->groupBy($column)
             ->get()
             ->keyBy('id');

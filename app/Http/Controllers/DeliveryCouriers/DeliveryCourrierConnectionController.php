@@ -5,9 +5,11 @@ namespace App\Http\Controllers\DeliveryCouriers;
 use App\Http\Controllers\Concerns\ConnectsDeliveryAccount;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreDeliveryAccountRequest;
+use App\Http\Requests\UpdateDeliveryAccountTariffRequest;
 use App\Models\DeleveryCourrierCity;
 use App\Models\DeliveryAccount;
 use App\Models\DeliveryCourrier;
+use App\Services\Operations\Couriers\CourierTariffService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -74,6 +76,28 @@ class DeliveryCourrierConnectionController extends Controller
         return Inertia::render('delivery-couriers/connected', [
             'account' => $deliveryAccount->load('courier', 'collectCity'),
         ]);
+    }
+
+    /**
+     * Save the business's own prices on one courier account: the maximum a
+     * delivered parcel costs it, and what a refused parcel costs. They
+     * apply from the next status change on; parcels
+     * already finished are filled with couriers:apply-tariffs.
+     */
+    public function updateTariff(UpdateDeliveryAccountTariffRequest $request, DeliveryAccount $deliveryAccount): RedirectResponse
+    {
+        $data = $request->validated();
+
+        $tariff = CourierTariffService::clean([
+            'max_delivery' => $data['max_delivery'] ?? null,
+            'refused' => $data['refused'] ?? null,
+        ]);
+
+        $deliveryAccount->update(['tariff' => $tariff === [] ? null : $tariff]);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Prices saved.')]);
+
+        return to_route('delivery-couriers.index');
     }
 
     /**

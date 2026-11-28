@@ -4,6 +4,7 @@ import { useState } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { CourierCard } from '@/components/delivery-couriers/courier-card';
 import { DeleteDeliveryAccountDialog } from '@/components/delivery-couriers/delete-delivery-account-dialog';
+import { TariffDialog } from '@/components/delivery-couriers/tariff-dialog';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,6 +28,8 @@ export default function DeliveryCouriersIndex({
     const { t } = useTranslation();
 
     const [deletingAccount, setDeletingAccount] =
+        useState<DeliveryAccount | null>(null);
+    const [pricingAccount, setPricingAccount] =
         useState<DeliveryAccount | null>(null);
 
     return (
@@ -97,6 +100,7 @@ export default function DeliveryCouriersIndex({
                                 key={account.id}
                                 account={account}
                                 onDelete={setDeletingAccount}
+                                onEditPrices={setPricingAccount}
                             />
                         ))}
 
@@ -118,6 +122,15 @@ export default function DeliveryCouriersIndex({
                 onOpenChange={(open) => !open && setDeletingAccount(null)}
                 account={deletingAccount}
             />
+
+            {pricingAccount && (
+                <TariffDialog
+                    key={pricingAccount.id}
+                    open
+                    onOpenChange={(open) => !open && setPricingAccount(null)}
+                    account={pricingAccount}
+                />
+            )}
         </>
     );
 }

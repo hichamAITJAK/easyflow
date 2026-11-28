@@ -22,12 +22,13 @@ use Illuminate\Support\Carbon;
  * @property string $label
  * @property string $api_credentials
  * @property string|null $webhook_secret
+ * @property array<string, mixed>|null $tariff The business's own prices on this account (see CourierTariffService).
  * @property bool $is_default
  * @property DeliveryAccountStatus $status
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['business_id', 'courier_id', 'collect_city_id', 'label', 'api_credentials', 'webhook_secret', 'is_default', 'status'])]
+#[Fillable(['business_id', 'courier_id', 'collect_city_id', 'label', 'api_credentials', 'webhook_secret', 'tariff', 'is_default', 'status'])]
 #[Hidden(['api_credentials', 'webhook_secret'])]
 #[ScopedBy([BusinessScope::class])]
 class DeliveryAccount extends Model
@@ -40,6 +41,7 @@ class DeliveryAccount extends Model
         return [
             'api_credentials' => 'encrypted',
             'webhook_secret' => 'encrypted',
+            'tariff' => 'array',
             'is_default' => 'boolean',
             'status' => DeliveryAccountStatus::class,
         ];

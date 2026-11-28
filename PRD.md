@@ -95,6 +95,18 @@ into detailed use cases in section 6.
   queued listeners and the nightly rebuild still run, unused, until the
   new numbers are trusted; then they are removed. Passages below that say
   "pre-computed summary" describe that old source.)*
+- **Courier costs:** what a parcel costs comes from the courier's API when
+  it quotes a price. For couriers that quote none (Coliix, Ameex), and for
+  a business with its own negotiated deal, `CourierTariffService` works it
+  out from the courier's public price list per pickup city
+  (`courier_city_rates`) and the account's own prices
+  (`delivery_accounts.tariff`: a maximum delivery price and a refused
+  price). Delivery price of a city: the public price capped at the
+  maximum; a city on no public list costs the maximum. The cost is written
+  when the parcel's status changes, never at
+  creation: delivered pays the delivery price, refused the refused price, a
+  return or a cancellation adds nothing, and a
+  parcel still on its way costs nothing yet.
 
 ## 6. Detailed use cases
 
