@@ -975,3 +975,63 @@ test('the selected agent view counts their open orders not confirmed yet', funct
             ->where('performance.view.backlog.followUp', 2)
             ->etc());
 });
+
+test('the Performance track measures a selected agent against their own targets', function () {
+    $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
+    $agent = makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT, 'business_id' => $admin->business_id]);
+    $other = makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT, 'business_id' => $admin->business_id]);
+
+    $target = fn (?int $userId, PerformanceMetric $metric, float $percentage) => PerformanceTarget::create([
+        'business_id' => $admin->business_id,
+        'user_id' => $userId,
+        'metric' => $metric,
+        'target_percentage' => $percentage,
+        'period' => PerformanceTargetPeriod::WEEKLY,
+        'is_active' => true,
+    ]);
+
+    $target(null, PerformanceMetric::CONFIRMATION_RATE, 80);
+    $target(null, PerformanceMetric::DELIVERY_SUCCESS_RATE, 90);
+    $target($agent->id, PerformanceMetric::CONFIRMATION_RATE, 50);
+    $target($agent->id, PerformanceMetric::DELIVERY_SUCCESS_RATE, 50);
+
+    // 4 orders, 2 confirmed, 1 of them delivered: 50% and 50%.
+    foreach ([$agent, $other] as $user) {
+        makeOrdersFor([
+            'business_id' => $admin->business_id,
+            'agent_id' => $user->id,
+            'orders_count' => 4,
+            'confirmed_count' => 2,
+            'submitted_to_courier_count' => 2,
+            'delivered_count' => 1,
+        ]);
+    }
+
+    $this->actingAs($admin);
+
+    // Their own 50 / 50 targets: exactly on goal.
+    $this->get(route('dashboard', ['agent_id' => $agent->id]))
+        ->assertInertia(fn ($page) => $page
+            ->where('performance.goals.conf', 50)
+            ->where('performance.goals.deliv', 50)
+            ->where('performance.view.attainmentPct', 100)
+            ->etc());
+
+    // No targets of their own: the business 80 / 90.
+    $this->get(route('dashboard', ['agent_id' => $other->id]))
+        ->assertInertia(fn ($page) => $page
+            ->where('performance.goals.conf', 80)
+            ->where('performance.goals.deliv', 90)
+            ->where('performance.view.attainmentPct', 59)
+            ->etc());
+
+    // The team view keeps the business goals, and ranks each agent
+    // against their own.
+    $this->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->where('performance.goals.conf', 80)
+            ->where('performance.view.agents.0.name', $agent->name)
+            ->where('performance.view.agents.0.attainmentPct', 100)
+            ->where('performance.view.agents.1.attainmentPct', 59)
+            ->etc());
+});

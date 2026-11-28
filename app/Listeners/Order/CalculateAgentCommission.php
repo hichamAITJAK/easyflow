@@ -2,11 +2,10 @@
 
 namespace App\Listeners\Order;
 
-use App\Enums\CommissionAmountType;
 use App\Enums\OrderConfirmationStatus;
-use App\Events\Commission\CommissionEarned;
 use App\Events\Order\OrderConfirmed;
 use App\Listeners\Order\Concerns\IncrementsDailyStats;
+use App\Listeners\Order\Concerns\PaysOrderCommission;
 use App\Listeners\Order\Concerns\PaysUpsellCommission;
 use App\Models\CommissionLedgerEntry;
 use App\Models\CommissionRule;
@@ -40,6 +39,7 @@ use App\Models\Scopes\BusinessScope;
 class CalculateAgentCommission
 {
     use IncrementsDailyStats;
+    use PaysOrderCommission;
     use PaysUpsellCommission;
 
     public function handle(OrderConfirmed $event): void
@@ -81,37 +81,7 @@ class CalculateAgentCommission
             return;
         }
 
-        $storeRule = $order->store_id !== null
-            ? $rules->first(fn (CommissionRule $rule) => $rule->store_id === $order->store_id)
-            : null;
-
-        $orderCommission = 0.0;
-
-        foreach ($items as $item) {
-            $productRule = $item->product_id !== null
-                ? $rules->first(fn (CommissionRule $rule) => $rule->product_id === $item->product_id)
-                : null;
-
-            $rule = $productRule ?? $storeRule ?? $defaultRule;
-
-            if ($rule->trigger_status !== OrderConfirmationStatus::CONFIRMED->value) {
-                continue;
-            }
-
-            $amount = $this->resolveAmount($rule, $item);
-            $orderCommission += $amount;
-
-            $entry = CommissionLedgerEntry::create([
-                'business_id' => $order->business_id,
-                'user_id' => $order->assigned_agent_id,
-                'order_id' => $order->id,
-                'commission_rule_id' => $rule->id,
-                'amount' => $amount,
-                'entry_type' => 'earned',
-            ]);
-
-            CommissionEarned::dispatch($entry);
-        }
+        $orderCommission = $this->payOrderCommission($order, $items, $rules, $defaultRule, OrderConfirmationStatus::CONFIRMED->value);
 
         // The upsell commission rides the agent's own trigger.
         if ($defaultRule->trigger_status === OrderConfirmationStatus::CONFIRMED->value) {
@@ -124,15 +94,5 @@ class CalculateAgentCommission
         if ($orderCommission > 0) {
             $this->incrementDailyStatMoney($order, 'commission_total', $orderCommission);
         }
-    }
-
-    private function resolveAmount(CommissionRule $rule, OrderItem $item): float
-    {
-        $lineTotal = (float) $item->unit_price * $item->quantity;
-
-        return match ($rule->amount_type) {
-            CommissionAmountType::PERCENTAGE => round($lineTotal * ((float) $rule->amount / 100), 2),
-            default => round((float) $rule->amount, 2),
-        };
     }
 }

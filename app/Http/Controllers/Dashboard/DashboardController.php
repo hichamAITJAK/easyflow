@@ -151,7 +151,8 @@ class DashboardController extends Controller
         $alertProducts = $storeIds === []
             ? $breakdown['products']
             : $this->breakdown($businessId, [], $since, $until)['products'];
-        $goals = $this->goals($businessId);
+        // The selected agent is measured against their own targets.
+        $goals = $this->goals($businessId, $agent);
 
         return Inertia::render('dashboard/admin', [
             'filters' => [
@@ -705,8 +706,11 @@ class DashboardController extends Controller
             ->whereIn('id', $teamRows->pluck('agent_id')->unique())
             ->pluck('name', 'id');
 
+        $businessGoals = $this->goals($businessId);
+        $ownGoals = $this->ownGoalsByAgent($businessId);
+
         $agentViews = $teamRows->groupBy('agent_id')
-            ->map(function (Collection $agentRows, int $agentId) use ($agentNames, $goals) {
+            ->map(function (Collection $agentRows, int $agentId) use ($agentNames, $businessGoals, $ownGoals) {
                 $name = $agentNames->get($agentId);
 
                 if ($name === null) {
@@ -715,7 +719,8 @@ class DashboardController extends Controller
 
                 $conf = $this->pct((int) $agentRows->sum('confirmed_count'), (int) $agentRows->sum('orders_count'));
                 $deliv = $this->pct((int) $agentRows->sum('delivered_count'), (int) $agentRows->sum('confirmed_count'));
-                $attainment = $this->attainment($conf, $deliv, $goals);
+                // Each agent against their own targets, where they have some.
+                $attainment = $this->attainment($conf, $deliv, [...$businessGoals, ...($ownGoals[$agentId] ?? [])]);
 
                 return [
                     'id' => $agentId,
@@ -797,12 +802,13 @@ class DashboardController extends Controller
     }
 
     /**
-     * Business-wide rate goals: the configured defaults, which are what
-     * the agent form labels "Default (…)".
+     * The rate goals to measure against: the business-wide defaults (what
+     * the agent form labels "Default (…)"), replaced by the agent's own
+     * custom targets when one agent is being looked at.
      *
      * @return array{conf: float, deliv: float}
      */
-    private function goals(?int $businessId): array
+    private function goals(?int $businessId, ?User $agent = null): array
     {
         $targets = PerformanceTarget::where('business_id', $businessId)
             ->whereNull('user_id')
@@ -810,12 +816,47 @@ class DashboardController extends Controller
             ->get()
             ->keyBy(fn (PerformanceTarget $target) => $target->metric->value);
 
-        return [
+        $defaults = [
             'conf' => (float) ($targets->get(PerformanceMetric::CONFIRMATION_RATE->value)?->target_percentage
                 ?? config('performance.defaults.confirmation_rate')),
             'deliv' => (float) ($targets->get(PerformanceMetric::DELIVERY_SUCCESS_RATE->value)?->target_percentage
                 ?? config('performance.defaults.delivery_success_rate')),
         ];
+
+        return $agent === null
+            ? $defaults
+            : [...$defaults, ...($this->ownGoalsByAgent($businessId)[$agent->id] ?? [])];
+    }
+
+    /**
+     * Each agent's custom targets, only the metrics they have one for:
+     * agent id => ['conf' => 50.0] / ['deliv' => 50.0] / both.
+     *
+     * @return array<int, array{conf?: float, deliv?: float}>
+     */
+    private function ownGoalsByAgent(?int $businessId): array
+    {
+        $keys = [
+            PerformanceMetric::CONFIRMATION_RATE->value => 'conf',
+            PerformanceMetric::DELIVERY_SUCCESS_RATE->value => 'deliv',
+        ];
+
+        $own = [];
+
+        $targets = PerformanceTarget::where('business_id', $businessId)
+            ->whereNotNull('user_id')
+            ->where('is_active', true)
+            ->get();
+
+        foreach ($targets as $target) {
+            $key = $keys[$target->metric->value] ?? null;
+
+            if ($key !== null) {
+                $own[$target->user_id][$key] = (float) $target->target_percentage;
+            }
+        }
+
+        return $own;
     }
 
     /**
@@ -1275,7 +1316,7 @@ class DashboardController extends Controller
         return Inertia::render('dashboard/agent', [
             // The same Performance track the admin sees, pinned to this
             // agent: their own rows, no selector.
-            'performance' => $this->performance($businessId, $user, $rows, $since, $until, $windowDays, $this->goals($businessId)),
+            'performance' => $this->performance($businessId, $user, $rows, $since, $until, $windowDays, $this->goals($businessId, $user)),
             'filters' => [
                 'period' => $period !== '30d' ? $period : null,
                 // Echoed from the resolved window (see adminDashboard).

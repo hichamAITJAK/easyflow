@@ -6,7 +6,9 @@ use App\Events\Order\OrderConfirmed;
 use App\Listeners\Order\CalculateAgentCommission;
 use App\Models\CommissionLedgerEntry;
 use App\Models\CommissionRule;
+use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Product;
 use App\Models\Scopes\BusinessScope;
 use App\Models\User;
 use App\Services\Operations\Orders\OrderService;
@@ -54,7 +56,7 @@ function earnedEntriesFor(int $orderId): int
         ->count();
 }
 
-test('confirming an order records one earned entry per line item', function () {
+test('confirming an order records one earned entry', function () {
     [$admin, , $order] = makeCommissionableOrder();
 
     app(OrderService::class)->updateStatus($order, $admin, OrderConfirmationStatus::CONFIRMED);
@@ -198,4 +200,86 @@ test('an agent paid on delivery earns the upsell commission on delivery', functi
     $service->updateDeliveryStatus($order->fresh(), OrderDeliveryStatus::DELIVERED);
 
     expect((float) upsellEntryFor($order->id)->amount)->toBe(12.0);
+});
+
+/**
+ * A second line on the order: 1 unit at 100.
+ */
+function addSecondLine(Order $order): void
+{
+    OrderItem::factory()->create([
+        'business_id' => $order->business_id,
+        'order_id' => $order->id,
+        'quantity' => 1,
+        'unit_price' => 100,
+    ]);
+}
+
+function earnedTotalFor(int $orderId): float
+{
+    return (float) CommissionLedgerEntry::withoutGlobalScope(BusinessScope::class)
+        ->where('order_id', $orderId)
+        ->where('entry_type', 'earned')
+        ->sum('amount');
+}
+
+test('a fixed commission is paid once per order, however many products it has', function () {
+    [$admin, , $order] = makeCommissionableOrder(ruleOverrides: ['amount_type' => 'fixed', 'amount' => 12]);
+    addSecondLine($order);
+
+    app(OrderService::class)->updateStatus($order, $admin, OrderConfirmationStatus::CONFIRMED);
+
+    expect(earnedEntriesFor($order->id))->toBe(1)
+        ->and(earnedTotalFor($order->id))->toBe(12.0);
+});
+
+test('a fixed commission on delivery is paid once per order, and only when delivered', function () {
+    [$admin, , $order] = makeCommissionableOrder(ruleOverrides: ['amount_type' => 'fixed', 'amount' => 12, 'trigger_status' => 'delivered']);
+    addSecondLine($order);
+    $service = app(OrderService::class);
+
+    $service->updateStatus($order, $admin, OrderConfirmationStatus::CONFIRMED);
+
+    expect(earnedTotalFor($order->id))->toBe(0.0);
+
+    $service->updateDeliveryStatus($order->fresh(), OrderDeliveryStatus::DELIVERED);
+
+    expect(earnedEntriesFor($order->id))->toBe(1)
+        ->and(earnedTotalFor($order->id))->toBe(12.0);
+});
+
+test('a percentage commission is taken on all the lines of the order', function () {
+    [$admin, , $order] = makeCommissionableOrder(ruleOverrides: ['amount_type' => 'percentage', 'amount' => 10]);
+    addSecondLine($order);
+
+    app(OrderService::class)->updateStatus($order, $admin, OrderConfirmationStatus::CONFIRMED);
+
+    // 10% of (2 x 50 + 1 x 100).
+    expect(earnedTotalFor($order->id))->toBe(20.0);
+});
+
+test('a product with its own rule is paid next to the default rule, each once', function () {
+    [$admin, $agent, $order] = makeCommissionableOrder(ruleOverrides: ['amount_type' => 'fixed', 'amount' => 12]);
+    $product = Product::factory()->create(['business_id' => $admin->business_id]);
+
+    OrderItem::factory()->count(2)->create([
+        'business_id' => $admin->business_id,
+        'order_id' => $order->id,
+        'product_id' => $product->id,
+        'quantity' => 1,
+        'unit_price' => 100,
+    ]);
+
+    CommissionRule::factory()->create([
+        'business_id' => $admin->business_id,
+        'user_id' => $agent->id,
+        'product_id' => $product->id,
+        'amount_type' => 'fixed',
+        'amount' => 5,
+    ]);
+
+    app(OrderService::class)->updateStatus($order, $admin, OrderConfirmationStatus::CONFIRMED);
+
+    expect(earnedEntriesFor($order->id))->toBe(2)
+        ->and(earnedTotalFor($order->id))->toBe(17.0);
 });
