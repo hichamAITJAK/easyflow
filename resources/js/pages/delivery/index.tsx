@@ -16,6 +16,7 @@ import type { ApplyPayload } from '@/components/delivery/parcel-action-card';
 import { ScannerView } from '@/components/fulfillment/scanner-view';
 import { PILL_TABS_LIST, PILL_TABS_TRIGGER } from '@/components/pill-tabs';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useScrollToResult } from '@/hooks/use-scroll-to-result';
 import { useTranslation } from '@/hooks/use-translation';
 import { useWakeLock } from '@/hooks/use-wake-lock';
 import { deliveryApi } from '@/lib/delivery-api';
@@ -69,6 +70,9 @@ export default function DeliveryIndex({
 
     const inFlight = useRef(false);
 
+    // The scanned parcel renders under the camera: bring it into view.
+    const { ref: resultRef, reveal: revealResult } = useScrollToResult();
+
     const refreshSummary = useCallback(async () => {
         try {
             setSummary(await deliveryApi.summary());
@@ -102,24 +106,28 @@ export default function DeliveryIndex({
         }
     }, []);
 
-    const handleScan = useCallback(async (value: string) => {
-        if (inFlight.current) {
-            return;
-        }
+    const handleScan = useCallback(
+        async (value: string) => {
+            if (inFlight.current) {
+                return;
+            }
 
-        inFlight.current = true;
-        setBusy(true);
+            inFlight.current = true;
+            setBusy(true);
 
-        try {
-            setResult(await deliveryApi.scan(value));
-        } catch (error) {
-            setResult(null);
-            toast.error(errorMessage(error));
-        } finally {
-            inFlight.current = false;
-            setBusy(false);
-        }
-    }, []);
+            try {
+                setResult(await deliveryApi.scan(value));
+                revealResult();
+            } catch (error) {
+                setResult(null);
+                toast.error(errorMessage(error));
+            } finally {
+                inFlight.current = false;
+                setBusy(false);
+            }
+        },
+        [revealResult],
+    );
 
     const handleApply = useCallback(
         async (payload: ApplyPayload) => {
@@ -276,7 +284,9 @@ export default function DeliveryIndex({
                         />
 
                         {result && (
-                            <div className="mt-4">
+                            // scroll-mt keeps the card clear of the sticky
+                            // header when it is scrolled into view.
+                            <div ref={resultRef} className="mt-4 scroll-mt-24">
                                 <ParcelActionCard
                                     order={result.order}
                                     actions={result.actions}

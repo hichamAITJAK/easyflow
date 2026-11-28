@@ -8,6 +8,7 @@ import { ParcelCard } from '@/components/fulfillment/parcel-card';
 import { ScannerView } from '@/components/fulfillment/scanner-view';
 import { PILL_TABS_LIST, PILL_TABS_TRIGGER } from '@/components/pill-tabs';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useScrollToResult } from '@/hooks/use-scroll-to-result';
 import { useTranslation } from '@/hooks/use-translation';
 import { useWakeLock } from '@/hooks/use-wake-lock';
 import { fulfillmentApi, FulfillmentApiError } from '@/lib/fulfillment-api';
@@ -92,6 +93,9 @@ export default function FulfillmentIndex({
     // flight — a bench scanner can fire twice on one pass of the label.
     const inFlight = useRef(false);
 
+    // The scanned parcel renders under the camera: bring it into view.
+    const { ref: resultRef, reveal: revealResult } = useScrollToResult();
+
     const refreshSummary = useCallback(async () => {
         try {
             setSummary(await fulfillmentApi.summary());
@@ -113,27 +117,31 @@ export default function FulfillmentIndex({
         }
     }, []);
 
-    const handleScan = useCallback(async (value: string) => {
-        if (inFlight.current) {
-            return;
-        }
+    const handleScan = useCallback(
+        async (value: string) => {
+            if (inFlight.current) {
+                return;
+            }
 
-        inFlight.current = true;
-        setBusy(true);
+            inFlight.current = true;
+            setBusy(true);
 
-        try {
-            const scanned = await fulfillmentApi.scan(value);
-            setResult(scanned);
-            buzz(scanned.action ? 'ok' : 'warn');
-        } catch (error) {
-            setResult(null);
-            buzz('error');
-            toast.error(errorMessage(error));
-        } finally {
-            inFlight.current = false;
-            setBusy(false);
-        }
-    }, []);
+            try {
+                const scanned = await fulfillmentApi.scan(value);
+                setResult(scanned);
+                revealResult();
+                buzz(scanned.action ? 'ok' : 'warn');
+            } catch (error) {
+                setResult(null);
+                buzz('error');
+                toast.error(errorMessage(error));
+            } finally {
+                inFlight.current = false;
+                setBusy(false);
+            }
+        },
+        [revealResult],
+    );
 
     const handleConfirm = useCallback(async () => {
         if (!result) {
@@ -279,7 +287,9 @@ export default function FulfillmentIndex({
                         />
 
                         {result && (
-                            <div className="mt-4">
+                            // scroll-mt keeps the card clear of the sticky
+                            // header when it is scrolled into view.
+                            <div ref={resultRef} className="mt-4 scroll-mt-24">
                                 <ParcelCard
                                     order={result.order}
                                     action={result.action}
