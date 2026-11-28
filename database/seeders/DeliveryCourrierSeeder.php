@@ -54,7 +54,7 @@ class DeliveryCourrierSeeder extends Seeder
                 'name' => Courier::HAVANA->value,
                 'slug' => Courier::HAVANA->value,
                 'description' => 'Moroccan delivery courier covering more than 1500 cities, with COD.',
-                'logo' => null,
+                'logo' => '/assets/images/havana_icon.png',
             ],
         ];
 
