@@ -37,9 +37,12 @@ class StoreDeliveryAccountRequest extends FormRequest
             'public_key' => [Rule::requiredIf($courierSlug === Courier::SENDIT->value), 'string'],
             'secret_key' => [Rule::requiredIf($courierSlug === Courier::SENDIT->value), 'string'],
             'ozon_id' => [Rule::requiredIf($courierSlug === Courier::OZONEXPRESS->value), 'string'],
-            'api_key' => [Rule::requiredIf(in_array($courierSlug, [Courier::OZONEXPRESS->value, Courier::COLIIX->value, Courier::FORCELOG->value, Courier::AMEEX->value, Courier::ONESSTA->value], true)), 'string'],
+            'api_key' => [Rule::requiredIf(in_array($courierSlug, [Courier::OZONEXPRESS->value, Courier::COLIIX->value, Courier::FORCELOG->value, Courier::AMEEX->value, Courier::ONESSTA->value, Courier::HAVANA->value], true)), 'string'],
             'client_id' => [Rule::requiredIf(in_array($courierSlug, [Courier::COLIIX->value, Courier::ONESSTA->value], true)), 'string'],
             'api_id' => [Rule::requiredIf($courierSlug === Courier::AMEEX->value), 'string'],
+            // Havana only: the secret its dashboard shows next to the webhook
+            // URL. Optional — without it statuses still arrive by polling.
+            'webhook_secret' => ['nullable', 'string', 'max:255'],
         ];
     }
 
@@ -82,6 +85,7 @@ class StoreDeliveryAccountRequest extends FormRequest
                 Courier::FORCELOG->value => 'ForceLog API key',
                 Courier::AMEEX->value => 'Ameex API key',
                 Courier::ONESSTA->value => 'Onessta API-Key',
+                Courier::HAVANA->value => 'Havana Express API key',
                 default => 'OzonExpress API key',
             },
         ];

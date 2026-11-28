@@ -1,0 +1,1544 @@
+city_id,ville,frais_livraison,frais_refus
+1,casablanca,20,0
+6,Rabat,35,0
+7,laayoune,40,0
+8,fes,35,0
+9,meknes,35,0
+10,Afaq,40,0
+11,Agadir,35,0
+12,kenitra,35,0
+13,Sidi Bennour,35,0
+14,Mediouna,30,0
+15,Nouaceur,30,0
+16,Benslimane,35,0
+17,Berrechid,35,0
+18,Settat,35,0
+19,Ben ahmed,40,0
+20,Al Hoceima,40,0
+21,Larache,35,0
+22,Ksar El Kebir,35,0
+23,Chefchaouen,40,0
+24,Ouazzane,40,0
+25,Fnideq,35,0
+26,Martil,35,0
+27,M'diq,35,0
+28,Asilah,35,0
+29,Bni Bouayach,40,0
+30,Imzouren,35,0
+31,Targuist,40,0
+32,Oued Laou,40,0
+33,Bab Berred,35,0
+34,Bab Taza,40,0
+35,Dar Bni Karrich,35,0
+36,Jebha,40,0
+37,Fahs-Anjra,35,0
+38,Berkane,35,0
+39,Taourirt,40,0
+40,Guercif,40,0
+41,Jerada,40,0
+42,Figuig,40,0
+43,Beni Ansar,35,0
+44,Ahfir,40,0
+45,Zaio,40,0
+46,Al Aaroui,40,0
+47,Driouch,40,0
+48,Bouarfa,40,0
+49,Ain Bni Mathar,35,0
+50,Midar,40,0
+51,Selouane,40,0
+52,El Aioun Sidi Mellouk,35,0
+53,Saïdia,35,0
+54,Ras Kebdana,35,0
+55,Debdou,35,0
+56,Tendrara,40,0
+57,Touissit,35,0
+58,Bni Drar,35,0
+59,Segangan,35,0
+60,Farkhana,40,0
+61,Ben Taïeb,35,0
+62,Aklim,40,0
+63,Sefrou,40,0
+64,Azrou,40,0
+65,El Hajeb,40,0
+66,Ifrane,40,0
+67,Taounate,40,0
+68,Moulay Yacoub,40,0
+69,Tahla,40,0
+70,Boulemane,40,0
+71,Missour,40,0
+72,Imouzzer Kandar,40,0
+73,Moulay Driss Zerhoun,40,0
+74,Agourai,40,0
+75,Ain Taoujdate,40,0
+76,Ribat El Kheir,35,0
+77,Bhalil,35,0
+78,Oued Amlil,40,0
+79,Tissa,40,0
+80,Sabaa Aiyoun,40,0
+81,Guigou,35,0
+82,El Menzel,35,0
+83,Ain Leuh,35,0
+84,Ghafsai,40,0
+85,Karia Ba Mohamed,40,0
+86,Aknoul,40,0
+87,Oulad Tayeb,35,0
+88,Ain Cheggag,35,0
+89,Imouzzer Marmoucha,35,0
+90,Sidi Addi,35,0
+91,Témara,35,0
+92,Skhirat,35,0
+93,Tifelt,35,0
+94,Sidi Kacem,40,0
+95,Sidi Slimane,35,0
+96,Souk El Arbaa,35,0
+97,Sidi Yahya El Gharb,40,0
+98,Mechra Bel Ksiri,40,0
+99,Rommani,40,0
+100,Ain El Aouda,40,0
+101,Lalla Mimouna,40,0
+102,Bouknadel,35,0
+103,Harhoura,35,0
+104,Sidi Allal El Bahraoui,40,0
+105,Had Kourt,35,0
+106,Oulmes,40,0
+107,Maaziz,35,0
+108,Tiddas,35,0
+109,Sidi Allal Tazi,40,0
+110,Moulay Bousselham,35,0
+111,Khnichet,35,0
+112,Jorf El Melha,40,0
+113,Mehdya,35,0
+114,Sidi Taibi,40,0
+115,Bouznika,40,0
+116,Khouribga,40,0
+117,Khénifra,35,0
+118,Fquih Ben Salah,40,0
+119,Oued Zem,40,0
+120,Azilal,40,0
+121,Kasbat Tadla,35,0
+122,Boujad,40,0
+123,Demnate,40,0
+124,Zaouiat Cheikh,40,0
+125,El Ksiba,40,0
+126,Oulad Ayad,35,0
+127,Souk Sebt Oulad Nama,35,0
+128,Afourar,35,0
+129,Aghbala,35,0
+130,Oulad M'Barek,35,0
+131,Boulanouare,35,0
+132,Bzou,35,0
+133,Dar Ould Zidouh,35,0
+134,El Kbab,35,0
+135,Ait Ishaq,35,0
+136,Hattane,35,0
+137,Aguelmous,35,0
+138,M'Rirt,35,0
+139,Boujniba,40,0
+140,Foum Jamaa,35,0
+141,Tighassaline,35,0
+142,Kehf Nsour,35,0
+145,Ain Harrouda,30,0
+146,Bouskoura,30,0
+149,Azemmour,40,0
+150,Bir Jdid,35,0
+151,Dar Bouazza,35,0
+152,Deroua,35,0
+153,Tit Mellil,30,0
+155,El Gara,40,0
+156,El Borouj,40,0
+157,Oulad Abbou,40,0
+158,Zmamra,35,0
+159,Loulad,35,0
+160,Soualem,35,0
+161,Lahraouyine,35,0
+162,Guisser,40,0
+163,Oulad Hriz Sahel,35,0
+164,Sidi Rahel Chatai,35,0
+165,Oulad Frej,35,0
+166,Had Soualem,35,0
+167,Beni Yakhlef,35,0
+168,Oulad Said,35,0
+169,El Kelaa des Sraghna,40,0
+170,Ben Guerir,40,0
+171,Essaouira,35,0
+172,Youssoufia,40,0
+173,Chichaoua,40,0
+174,Imintanoute,40,0
+175,Ait Ourir,40,0
+176,Amizmiz,40,0
+177,Tahannaout,35,0
+178,Sebt Gzoula,40,0
+179,Sid L'Mokhtar,35,0
+180,Tameslouht,35,0
+181,Sid Zouine,35,0
+182,Skhour Rhamna,35,0
+183,El Hanchane,35,0
+184,Laattaouia,40,0
+185,Echemmaia,35,0
+186,Jmaat Shaim,35,0
+187,Ighoud,35,0
+188,Smimou,40,0
+189,Tamanar,40,0
+190,Lalla Takerkoust,35,0
+191,Moulay Brahim,35,0
+192,Kettara,35,0
+193,Tamallalt,40,0
+194,Bouguedra,35,0
+195,Sidi Bouzid,35,0
+196,Ounagha,35,0
+197,Errachidia,40,0
+198,Ouarzazate,40,0
+199,Midelt,40,0
+200,Tinghir,40,0
+201,Zagora,40,0
+202,Rissani,40,0
+203,Goulmima,40,0
+204,Erfoud,35,0
+205,Kalaat M'Gouna,35,0
+206,Boumalne Dades,40,0
+207,Outat El Haj,40,0
+208,Er-Rich,40,0
+209,Boudnib,40,0
+210,Tinjdad,35,0
+211,Alnif,35,0
+212,Agdz,40,0
+213,Taznakht,40,0
+214,Skoura,35,0
+215,Foum Zguid,35,0
+216,Tounfit,35,0
+217,Boumia,40,0
+218,Itzer,35,0
+219,Gourrama,35,0
+220,Zaida,40,0
+221,Aoufous,35,0
+222,Jorf,35,0
+223,Ait Melloul,40,0
+224,Inezgane,35,0
+225,Taroudant,40,0
+226,Tiznit,40,0
+227,Oulad Teima,35,0
+228,Lqliaa,40,0
+229,Dcheira El Jihadia,35,0
+230,Biougra,40,0
+231,Aourir,35,0
+232,Drarga,40,0
+233,Ait Baha,35,0
+234,Tafraout,40,0
+235,Irherm,35,0
+236,Massa,40,0
+237,Aoulouz,40,0
+238,Oulad Berhil,40,0
+239,Temsia,40,0
+240,Taliouine,40,0
+241,Lakhsas,35,0
+242,Tata,40,0
+243,Akka,35,0
+244,Fam El Hisn,35,0
+245,Foum El Oued,35,0
+246,Guelmim,40,0
+247,Tan-Tan,35,0
+248,Sidi Ifni,40,0
+249,Bouizakarne,40,0
+250,Taghjijt,35,0
+251,Assa,35,0
+252,Zag,35,0
+253,El Ouatia,40,0
+254,Laâyoune,35,0
+255,Smara,40,0
+256,Boujdour,40,0
+257,Tarfaya,40,0
+258,Dakhla,40,0
+259,Lagouira,35,0
+260,Aousserd,35,0
+261,Khenifra,40,0
+262,Mrirt,40,0
+263,Aguelmouss,40,0
+264,Tighessaline,40,0
+265,Moulay bouazza,35,0
+266,Feryata,35,0
+267,Ait ali,35,0
+268,Ouled youssef,35,0
+269,Ighrem laalam,40,0
+270,Ouled smail,35,0
+271,Bejaad,40,0
+272,Ouled zidouh,40,0
+273,Bni ayat,35,0
+274,Sidi ishaq,35,0
+275,Oulad kanoun,35,0
+276,Sidi isa,35,0
+277,Negara,35,0
+278,Lksoure,35,0
+279,Timloulit,40,0
+280,Kezara,35,0
+281,Afourer,40,0
+282,Tanannt,40,0
+283,Bine el ouidane,35,0
+284,Fome zaoui,35,0
+285,Ikhort,35,0
+286,Tanghote,35,0
+287,Fome l3ansar,35,0
+288,Ouaouizarht,40,0
+289,Tagzirt,40,0
+290,Ouled yaiche,35,0
+291,Ouled mousa,35,0
+292,Kasba tadla,40,0
+293,Ouled mbarek,35,0
+294,Ouled zmam,40,0
+295,Ait tisli,35,0
+296,Souk sebt,40,0
+297,Had bradia,35,0
+298,Sidi jaber,35,0
+299,Béni Mellal,35,0
+300,Sid laaydi,35,0
+301,Sidi kaouki,35,0
+302,Ghazwa,35,0
+303,Tidzi,35,0
+304,Tlat bougadra,35,0
+305,Chemmaia,40,0
+306,Safi,35,0
+307,Sabt maarif,35,0
+308,Jmaat mtal,35,0
+309,Jmaat bni hlal,35,0
+310,Had laawnat,40,0
+311,Arbaa aounate,40,0
+312,Khemis reyouni,35,0
+313,Ouled si bouhai,35,0
+314,Ouled frej,35,0
+315,Zaouiat sidi smail,40,0
+316,Oualidia,35,0
+317,Jmaat ouled ghanm,35,0
+318,Sidi abed,35,0
+319,Sidi rahhal,35,0
+320,Ouled amrane,40,0
+321,Tnin chtouka,40,0
+322,Lbir jdid,40,0
+323,Khemis des zemamra,40,0
+324,Sidi ali,35,0
+325,Mazagan,35,0
+326,El haouzia,35,0
+327,Jorf lasfar,35,0
+328,Moulay abdellah,40,0
+329,El Jadida,35,0
+330,Errahma,30,0
+331,Tamaris,35,0
+332,Marnisa,40,0
+333,Khelalfa,35,0
+334,Sidi darij,35,0
+335,Sidi boussbare,35,0
+336,Tarouale,40,0
+337,Wanana,40,0
+338,Sidi radoune,40,0
+339,Zoumi,40,0
+340,Masmouda,35,0
+341,Sidi hajjaj,40,0
+342,Daroua,30,0
+343,Ain jemaa,35,0
+344,Boufakrane,40,0
+345,Haj kadour,40,0
+346,Bouderbala,35,0
+347,Mhaya,40,0
+348,Sbaa ayoun,40,0
+349,Ain chifa,35,0
+350,Sidi harazem,35,0
+351,Had harara,40,0
+352,Tleta sidi bouguedra,40,0
+353,Essaouira-safi,40,0
+354,El gouzat,35,0
+355,Jamaat shaim,40,0
+356,Msawar raso,35,0
+357,Sidi zouine,35,0
+358,Skhour rehamna,40,0
+359,Sidi bou othmane,40,0
+360,El attaouia,40,0
+361,Mzoudia,35,0
+362,Sidi mokhtar,40,0
+363,Oulad yahya,35,0
+364,Lalla takarkouste,40,0
+365,Chemat,35,0
+366,Tamazouzte,35,0
+367,Chouiter,35,0
+368,Sidi abdallah,35,0
+369,Sebt ben sassi,35,0
+370,Ait imour,35,0
+371,Agafay,35,0
+372,Tameslouhte,40,0
+373,Tamensourt,40,0
+374,Tahanaoute,40,0
+375,Ourika,40,0
+376,Loudaya,40,0
+377,Tassoultante,35,0
+378,Rout ourika,40,0
+379,Route fes,35,0
+380,Marrakech,35,0
+381,Skoura ouarzazat,40,0
+382,Ighrem nougdal,35,0
+383,Agwim,35,0
+384,Mohammedia,30,0
+385,Akhfennir,35,0
+386,Maloul-agadir,35,0
+387,Souk el had ouled jloul,35,0
+388,Tiflet,40,0
+389,Boulman dadas,40,0
+390,Kalaat mgouna,35,0
+391,Laayoun port,40,0
+392,Assa zag,40,0
+393,Essemara,40,0
+394,Tan tan,40,0
+395,Tinejdad,40,0
+396,Arfoud,40,0
+397,Khemis mdik,35,0
+398,Amsa,35,0
+399,Azla,40,0
+400,Bab bared,40,0
+401,Mdiq,35,0
+402,Fnidq,40,0
+403,Tétouan,35,0
+404,Dar el harrak,35,0
+405,Assilah,35,0
+406,Ain mechlaoua,35,0
+407,Ksar sghir,35,0
+408,Tanger,35,0
+409,Sidi ali bourakba,35,0
+410,Ajdir taza,35,0
+411,Gueldamane,35,0
+412,Had msila,35,0
+413,Taza,40,0
+414,Bni hadifa,35,0
+415,Bni ammart,35,0
+416,Issaguen,40,0
+417,Ajdir housima,35,0
+418,Azghar,35,0
+419,Ayt kamra,35,0
+420,Izemmouren,35,0
+421,Tala yousef,35,0
+422,Ras el ma,35,0
+423,Mariwari,35,0
+424,Afra,35,0
+425,Arima,35,0
+426,Ihaddadene,35,0
+427,Had bni chiker,35,0
+428,Ould setout,35,0
+429,Crona,35,0
+430,Boudinar,35,0
+431,Tamsaman,40,0
+432,Dar kebdani,35,0
+433,Ben tib,40,0
+434,Kassita,40,0
+435,Tafersite,40,0
+436,Tiztoutine,35,0
+437,Beni ensar,35,0
+438,Kariat arkmane,35,0
+439,Bouarg,35,0
+440,Zeghanghane,40,0
+441,Jaadar,35,0
+442,Nador,40,0
+443,Ain erreggada,35,0
+444,Laatmna,35,0
+445,Fezouane,35,0
+446,Madagh,35,0
+447,Zraib,40,0
+448,Sidi mellouk,35,0
+449,Saidia,40,0
+450,Laayoun charkia,40,0
+451,Beni drar,40,0
+452,Bni oukil,35,0
+453,Oujda,35,0
+454,Bni khelaf,35,0
+455,El mansouria,35,0
+456,Dar Gueddari,35,0
+457,El menzeh,35,0
+458,Tamesna,40,0
+459,Skhirate,40,0
+460,Ain attig,40,0
+461,Sala al jadida,35,0
+462,Témara,35,0
+463,Salé,35,0
+464,Khenichet,40,0
+465,Moulay bouselham,40,0
+466,Sidi yahia zaers,40,0
+467,Souk el arbaa du rharb,40,0
+468,Khémisset,40,0
+469,Tin mnsour,35,0
+470,Larbeaa boutayeb,35,0
+471,Belfaa,40,0
+472,Takad,35,0
+473,Sidi bibi,40,0
+474,Ait amira,40,0
+475,Tadar ait aamira,35,0
+476,Bou sbat,35,0
+477,Aglou plage,35,0
+478,Ighrem,35,0
+479,Ayt aaiza,35,0
+480,Sebt el guerdane,40,0
+481,Oulad dahou,35,0
+482,Issen,35,0
+483,Chrarada,35,0
+484,Houara,35,0
+485,Lgfifat agadir,35,0
+486,Azrou agadir,40,0
+487,Tigmi n boubker,35,0
+488,Tamaailt,35,0
+489,Tikiouine,35,0
+490,Tilila,40,0
+491,Adrar,35,0
+492,Tasila,40,0
+493,Dcheira,35,0
+494,Tarast,40,0
+495,Aghroud ben sergaw,35,0
+496,Ben sergaw,35,0
+497,Tadart anza,35,0
+498,Tama ouanza,35,0
+499,Taghazoute,35,0
+500,Tamghart,35,0
+501,Imi ouaddar,35,0
+502,Houara oulad rahho,35,0
+503,Ait iaaza,40,0
+504,Merzouga,40,0
+505,Sebt mazouda,40,0
+506,Laaouamera,40,0
+507,Souira guedima,40,0
+508,Kelaat mgouna,40,0
+509,Stehat,40,0
+510,Boulaouane,35,0
+511,Tounfite,40,0
+512,Tazzarine,35,0
+513,El marsa laayoun,40,0
+514,Arbaoua,40,0
+515,Douar majat,40,0
+516,Mers el kheir,40,0
+517,Ouaoumana,40,0
+518,Lakhyayta,40,0
+519,Ain chkef,35,0
+520,Lakhssas,40,0
+521,Mejjat,40,0
+522,Dlalha,40,0
+523,Toulal,40,0
+524,Oulad taib,40,0
+525,Khemis sahel,35,0
+526,Lahraouiyine,30,0
+527,Nkob,35,0
+528,Khemis dades,35,0
+529,Skhinat,40,0
+530,Mehdia,40,0
+531,Souk tlat el gharb,40,0
+532,Mhamid ghizlane,35,0
+533,Belaagid,40,0
+534,Ait ben haddou,35,0
+535,Ain beida,35,0
+536,Tamait,40,0
+537,Lagouassem,35,0
+538,Sidi redouane,40,0
+539,Timahdite,40,0
+540,Tadart leqlia,40,0
+541,Moulay idriss zerhoun,40,0
+542,Cabo negro,40,0
+543,Tindite,40,0
+544,Asni,40,0
+545,Sidi rahhal chaouia,35,0
+546,Sahrij,35,0
+547,Nzalate laadim,35,0
+548,Sidi moussa,35,0
+549,Ajdir,35,0
+550,Ait kamra,35,0
+551,Bni boufrah,35,0
+552,Taddart,40,0
+553,El ouidan,40,0
+554,Ain beni mathar,35,0
+555,Aghmat,40,0
+556,Mhamod ghizlan,35,0
+557,Rass el ain,35,0
+558,Oulad i3ich,35,0
+559,Ben ahmed gharbia,40,0
+560,Hay mohammadi,35,0
+561,Ain sebaa,35,0
+562,Barnoussi,35,0
+563,Casa sbata,35,0
+564,Tleta jbel,35,0
+565,Tleta irhoud,35,0
+566,Tleta gnadiz,35,0
+567,Tleta el akhsass,35,0
+568,Tleta chougrane,35,0
+569,Tleta boulaouane,35,0
+570,Tleta beni zrantil,35,0
+571,Tleta ain blal,35,0
+572,Tlata traiba,35,0
+573,Tlata tagmoute,35,0
+574,Tlata rissana,35,0
+575,Tlata ou guenz,35,0
+576,Tlata ida gougmar,35,0
+577,Tlata hanchane,35,0
+578,Tlata assifane,35,0
+579,Tlata ait taleb,35,0
+580,Tizouinine,35,0
+581,Tizoughane,35,0
+582,Tizi tchen,35,0
+583,Tizirhine,35,0
+584,Tizi ouzli,35,0
+585,Tizi nisly,35,0
+586,Tizgzaouine,35,0
+587,Tizguine,35,0
+588,Tizgaghine,35,0
+589,Tizaghte,35,0
+590,Tissint,35,0
+591,Tissaf,35,0
+592,Tisrasse,35,0
+593,Tislit,35,0
+594,Tirhmi,35,0
+595,Tiqqi,35,0
+596,Tioute,40,0
+597,Tiourhza,35,0
+598,Tiouli,35,0
+599,Tiouine,35,0
+600,Tinzouline,40,0
+601,Tindit,35,0
+602,Tindine,35,0
+603,Timzguida ouftas,35,0
+604,Timoulay,40,0
+605,Timezguite,35,0
+606,Timezguida ouasrir,35,0
+607,Timezguadiouine,40,0
+608,Timezgana,35,0
+609,Tilouine assaka,35,0
+610,Tilouine,35,0
+611,Tilougguite,35,0
+612,Tilmi,35,0
+613,Tighza,35,0
+614,Tighmert azouafit,35,0
+615,Tighezratine,35,0
+616,Tifni,35,0
+617,Tifermite,35,0
+618,Tidsi nissendalene,35,0
+619,Tidili mesfioua,35,0
+620,Tidili fetouaka,35,0
+621,Thar es-souk,35,0
+622,Teroual,35,0
+623,Ternata,35,0
+624,Tazzemmourte,35,0
+625,Tazzarte,35,0
+626,Tazouta,35,0
+627,Tazougarte,35,0
+628,Tazarine msara,35,0
+629,Tatoufet,35,0
+630,Tassousfi,35,0
+631,Tassift,35,0
+632,Tarrast,35,0
+633,Tarmilet,35,0
+634,Tarhzoute nait atta,35,0
+635,Tarhremt,35,0
+636,Tarhjijt,35,0
+637,Tarhbalte,35,0
+638,Targa wassay,35,0
+639,Taouz,35,0
+640,Taouyalte,35,0
+641,Taounza,35,0
+642,Taouloukout,35,0
+643,Taouima,35,0
+644,Tantamt,35,0
+645,Tanssifte,35,0
+646,Tanorha,35,0
+647,Tankert,35,0
+648,Tangarfa,35,0
+649,Tanfit ait oumzil,35,0
+650,Tancherfi,35,0
+651,Tanalt,35,0
+652,Tanacob,35,0
+653,Tamri,35,0
+654,Tamraght,35,0
+655,Tamorote,35,0
+656,Tamhrach rheriss,35,0
+657,Tamezmoute,35,0
+658,Tamesnite,35,0
+659,Tamegroute,35,0
+660,Tamedit,35,0
+661,Tamdakhte,35,0
+662,Tamayouste,35,0
+663,Talzemt,35,0
+664,Talsint,35,0
+665,Talouet,35,0
+666,Talmest,35,0
+667,Talilit,35,0
+668,Talembote,35,0
+669,Taineste,35,0
+670,Taguelft,35,0
+671,Tagounite,35,0
+672,Taghzoute chorafa,35,0
+673,Taghzout,35,0
+674,Taghzirt,40,0
+675,Taghroute,35,0
+676,Tagante,35,0
+677,Taftecht,35,0
+678,Taftechna,35,0
+679,Tafraoute nait daoud,35,0
+680,Tafraout el mouloud,35,0
+681,Tafraoute ait ali oulahcen,35,0
+682,Tafrannt,40,0
+683,Taforhalt,35,0
+684,Tafingoult,40,0
+685,Tafedna,35,0
+686,Tafajight,35,0
+687,Tadrart,40,0
+688,Tadirhoust,35,0
+689,Tachreft,35,0
+690,Tabourahte,35,0
+691,Tabouda,35,0
+692,Tabia,40,0
+693,Taberkhachte,35,0
+694,Tabarannt,35,0
+695,Tabannt,35,0
+696,Taalat,35,0
+697,Taakit,35,0
+698,Steha,35,0
+699,Souk tolba,35,0
+700,Souk tnine moghane,35,0
+701,Souk tnine ait boukhayyou,40,0
+702,Souk tleta el gharb,35,0
+703,Souk sebt oulad mimoun,40,0
+704,Souk sebt oued beht,40,0
+705,Souk sebt ait rahou,35,0
+706,Souk jemaa sidi el ayachi,35,0
+707,Souk jemaa houderrane,35,0
+708,Souk had bouhsoussen,35,0
+709,Souk eyr,35,0
+710,Souk el had oulad dahou,35,0
+711,Souk el had oued ifrane,35,0
+712,Souira kedima,35,0
+713,Soualem et tirs,35,0
+714,Smiaa,35,0
+715,Skoura seghrouchen,35,0
+716,Skoura ahl al oust,35,0
+717,Skatt,35,0
+718,Sifa arab sebbah ziz,35,0
+719,Sidi youssef ben ahmed senhaja,40,0
+720,Sidi yahya ou saad,35,0
+721,Sidi yahia o youssef,35,0
+722,Sidi tiji,35,0
+723,Sidi slimane mjatt,35,0
+724,Sidi said maachou,35,0
+725,Sidi rbat,35,0
+726,Sidi rahhal plage,35,0
+727,Sidi ouaaziz,35,0
+728,Sidi moussa plage,35,0
+729,Sidi moussa ben ali,35,0
+730,Sidi mohamed el ahmar,35,0
+731,Sidi mhamed ben mbarek,35,0
+732,Sidi mhamed ben lahcen,35,0
+733,Sidi lahcen el youssi,35,0
+734,Sidi lahcen,35,0
+735,Sidi hsaine ou ali,35,0
+736,Sidi hsaine,35,0
+737,Sidi haj mhamed,35,0
+738,Sidi ghanem,35,0
+739,Sidi el rhandour,35,0
+740,Sidi el mokhfi,35,0
+741,Sidi el hattab,35,0
+742,Sidi el aidi,35,0
+743,Sidi el abed,35,0
+744,Sidi driss,35,0
+745,Sidi daoud,35,0
+746,Sidi dahbi,35,0
+747,Sidi chiker,35,0
+748,Sidi bouzineb,35,0
+749,Sidi bousber,35,0
+750,Sidi boumoussa,35,0
+751,Sidi boukhalkhal,35,0
+752,Sidi bouhouria,35,0
+753,Sidi boubker el haj,35,0
+754,Sidi boubker,35,0
+755,Sidi bouaz,35,0
+756,Sidi bouabdelli,35,0
+757,Sidi bouabbed,35,0
+758,Sidi borja,35,0
+759,Sidi azzouz,35,0
+760,Sidi ammar el hadi,35,0
+761,Sidi allal lemsedder,35,0
+762,Sidi al kamel,35,0
+763,Sidi ali tafraout,35,0
+764,Sidi ali bennacer,35,0
+765,Sidi ali benhamdouche,35,0
+766,Sidi aissa ben slimane,35,0
+767,Sidi aissa,35,0
+768,Sidi ahmed ou amar,35,0
+769,Sidi ahmed guentour,35,0
+770,Sidi ahmed essayeh,35,0
+771,Sidi ahmed el khadir,35,0
+772,Sidi ahmed el bernoussi,35,0
+773,Sidi ahmed cherif,35,0
+774,Sidi abderrazak,35,0
+775,Sidi abdellah ou belaid,35,0
+776,Sidi abdellah el bouchouari,35,0
+777,Sidi aayad,35,0
+778,Sidi smail,40,0
+779,Sidi-kacem,35,0
+780,Sidi bettache,35,0
+781,Sgoura,35,0
+782,Sfassif,35,0
+783,Sfafaa,35,0
+784,Settat bir baouch,35,0
+785,Senada,35,0
+786,Semguet,35,0
+787,Sefsaf,35,0
+788,Seffalate,35,0
+789,Sebt zeniate,35,0
+790,Sebt tataoute,40,0
+791,Sebt tafraoute,35,0
+792,Sebt saiss,35,0
+793,Sebt rmel,35,0
+794,Sebt ounasdass,35,0
+795,Sebt oulad nemma,35,0
+796,Sebt oulad friha,35,0
+797,Sebt ouijjane,35,0
+798,Sebt mzouda,40,0
+799,Sebt meknafa,40,0
+800,Sebt korimate,35,0
+801,Sebt kfifate,35,0
+802,Sebt jehjouh,35,0
+803,Sebt imghade,35,0
+804,Sebt ennabour,35,0
+805,Sebt dechra braksa,35,0
+806,Sebt brikyine,35,0
+807,Sebt bounaamane,35,0
+808,Sebt bni garfet,35,0
+809,Sebt bni frassen,35,0
+810,Sebt beni yakhlef,35,0
+811,Sebt beni hlal,35,0
+812,Sebt assaka,35,0
+813,Sebt ait milk,35,0
+814,Sebt ait imour,35,0
+815,Sebt ait ikkou,35,0
+816,Sebbah,35,0
+817,Sebaa rouadi,35,0
+818,Sbouya,35,0
+819,Saniat benrkik,35,0
+820,Sania el jadida,35,0
+821,Saka,35,0
+822,Saidate,35,0
+823,Rouadi,35,0
+824,Rouached,35,0
+825,Rissana janoubia,35,0
+826,Rislane,35,0
+827,Rima,35,0
+828,Ribate el kheir,35,0
+829,Riah,35,0
+830,Rhouazi,35,0
+831,Rhorm el alem,35,0
+832,Rhnimiyne,35,0
+833,Rhmate,35,0
+834,Rghioua,35,0
+835,Rfala,35,0
+836,Retba,35,0
+837,Rchida,35,0
+838,Rass oumlil,35,0
+839,Ras laksar,35,0
+840,Ras jerri,35,0
+841,Ras el oued,35,0
+842,Ras el ain ahmar,40,0
+843,Ras el ain,35,0
+844,Quallaline,35,0
+845,Pont tassaoute,35,0
+846,Ouzoune,35,0
+847,Ouzoud,40,0
+848,Outerbat,35,0
+849,Outa bouabane,35,0
+850,Oussikis ait azza,35,0
+851,Ourtzarh,35,0
+852,Ounnana,35,0
+853,Ouneine,35,0
+854,Oum rabia,35,0
+855,Ou mesnate,35,0
+856,Oum el guerdane,35,0
+857,Oumazza,35,0
+858,Oulkadi,35,0
+859,Oulja des chiadma,35,0
+860,Ouled selmane,35,0
+861,Ouled noummeur,35,0
+862,Ouled mkoudou,35,0
+863,Ouled ghziyel,35,0
+864,Ouled boughadi,35,0
+865,Ouled ben hammadi,35,0
+866,Ouled ali,35,0
+867,Ouled abdoun,35,0
+868,Ouled abdellah,35,0
+869,Oulad ziane,35,0
+870,Oulad zarrad,35,0
+871,Oulad yacoub,35,0
+872,Oulad sidi ali ben youssef,35,0
+873,Oulad sghir,35,0
+874,Oulad salah,40,0
+875,Oulad said el oued,35,0
+876,Oulad rhanem,35,0
+877,Oulad njima,35,0
+878,Oulad msabbel,35,0
+879,Oulad mhamed,35,0
+880,Oulad jerrar,35,0
+881,Oulad hassoune hamri,35,0
+882,Oulad hassoun,35,0
+883,Oulad hassine,35,0
+884,Oulad hammou,35,0
+885,Oulad hamdane,35,0
+886,Oulad gouaouch,35,0
+887,Oulad ftata,35,0
+888,Oulad fennane,35,0
+889,Oulad ettayeb,35,0
+890,Oulad driss el ghouzlane,35,0
+891,Oulad driss bradia,35,0
+892,Oulad driss,35,0
+893,Oulad dlim,35,0
+894,Oulad daoud zkhanine,35,0
+895,Oulad daoud,35,0
+896,Oulad chrif,35,0
+897,Oulad chaker,35,0
+898,Oulad bourima,35,0
+899,Oulad bourahmoune,35,0
+900,Oulad boubker,35,0
+901,Oulad ben chaoui,35,0
+902,Oulad belkacem,35,0
+903,Oulad belaaguid,40,0
+904,Oulad azzouz,35,0
+905,Oulad ayyad,40,0
+906,Oulad amghar,35,0
+907,Oulad ali loued,35,0
+908,Oulad aissa,35,0
+909,Oulad aamer tizmarine,35,0
+910,Oulad aamer,35,0
+911,Oukaimeden,35,0
+912,Oujda bni oukil,35,0
+913,Ouizeght,35,0
+914,Ouislane,35,0
+915,Ouirgane,35,0
+916,Ougmas,35,0
+917,Ouezzane,35,0
+918,Oued rommane,35,0
+919,Oued naanaa,35,0
+920,Oued lahmar,35,0
+921,Oued lahjar,35,0
+922,Oued jemaa,35,0
+923,Oued hassar,35,0
+924,Oued essafa,35,0
+925,Oued el maleh,35,0
+926,Oued el makhazine,35,0
+927,Oued el heimer,35,0
+928,Oued bers,35,0
+929,Oued al jadidah,35,0
+930,Ouarzazate tarmigt,40,0
+931,Ouargui,40,0
+932,Ouaouzgane,35,0
+933,Ouaoulzemt,35,0
+934,Ouaklim,35,0
+935,Ouad lbour,35,0
+936,Nzalat el harmel,35,0
+937,Nzalate bni ammar,35,0
+938,Nzala ait izdeg,35,0
+939,Nouirate,35,0
+940,Nouara,35,0
+941,Nkhila,35,0
+942,Nesrate,35,0
+943,Nekkour,35,0
+944,Naima,35,0
+945,Nahda,35,0
+946,Mzizil tillechte,35,0
+947,Mtarnargha,35,0
+948,Mtal,35,0
+949,Mssici,35,0
+950,Msoun,35,0
+951,Msied,35,0
+952,Msemrir,35,0
+953,Msaada,35,0
+954,Mrizig,35,0
+955,Mrhassiyne,35,0
+956,Mrabtine,35,0
+957,Moussaoua,35,0
+958,Moul bergui,35,0
+959,Moulay driss arhbal,40,0
+960,Moulay bouchta,35,0
+961,Moulay abdesslam,35,0
+962,Moulay abdelkrim,35,0
+963,Moulaine el oued,35,0
+964,Mouarid,35,0
+965,Monte arrui,35,0
+966,Mokrisset,35,0
+967,Mnasra,35,0
+968,Mkannssa,35,0
+969,Mkam tolba,35,0
+970,Mirleft,35,0
+971,Mikkes,35,0
+972,Mibladen,35,0
+973,Mhajer,35,0
+974,Mhaioula,35,0
+975,Mghila,35,0
+976,Mgarto,35,0
+977,Mfiss,35,0
+978,Mfassis,35,0
+979,Mezraoua,35,0
+980,Mezguitem,35,0
+981,Mestigmer,35,0
+982,Mesti,35,0
+983,Mesteferki,35,0
+984,Messassa,35,0
+985,Meski,35,0
+986,Merija,35,0
+987,Merhraoua,35,0
+988,Mengoub,35,0
+989,Melloussa,35,0
+990,Mellila,35,0
+991,Mellab,35,0
+992,Melg el ouidane,35,0
+993,Meknassa acharqia,35,0
+994,Mejji,35,0
+995,Mechra klila,35,0
+996,Mechra hoummadi,35,0
+997,Mechra ben abbou,35,0
+998,Mechraa el ain,35,0
+999,Mecherah,35,0
+1000,Mayate,35,0
+1001,Matrann,35,0
+1002,Matmata,35,0
+1003,Massa tassila,35,0
+1004,Marija,35,0
+1005,Marchouch,35,0
+1006,Mansoura,35,0
+1007,Majmaa tolba,35,0
+1008,Loulja,35,0
+1009,Louad lakhdar,35,0
+1010,Le sais,35,0
+1011,Laqsir,35,0
+1012,Laouina,35,0
+1013,Lamzilate,35,0
+1014,Lamsabih,35,0
+1015,Lamrasla,35,0
+1016,Lamnakra el haddada,35,0
+1017,Lamkmmel,35,0
+1018,Lamharra,35,0
+1019,Lamhadi,35,0
+1020,Lalla aziza,40,0
+1021,Lakhriouia,35,0
+1022,Lakhoualqa,35,0
+1023,Lakhnafif,35,0
+1024,Lahlalma,35,0
+1025,Labouirat,35,0
+1026,Labkhati,35,0
+1027,Labiar,35,0
+1028,Laayayta,35,0
+1029,Laatmna srarhna,35,0
+1030,Laaouissate,35,0
+1031,Laajajra,35,0
+1032,Ksiba ahl rmel,35,0
+1033,Ksar sahli,35,0
+1034,Ksabi ait lahcen,35,0
+1035,Ksabi,35,0
+1036,Kridid,35,0
+1037,Krakra,35,0
+1038,Klaia,35,0
+1039,Khouzama,35,0
+1040,Khmis ida ou gnidif,35,0
+1041,Khlalfa,40,0
+1042,Kheng,35,0
+1043,Khemis sidi yahia,35,0
+1044,Khemis temsamane,35,0
+1045,Khemis talagjount,35,0
+1046,Khemis takate,35,0
+1047,Khemis nkheila,35,0
+1048,Khemis nga,35,0
+1049,Khemis mtouh,35,0
+1050,Khemis meskala,35,0
+1051,Khemis majden,35,0
+1052,Khemis ksiba,35,0
+1053,Khemis issafen,35,0
+1054,Khemis gdana,35,0
+1055,Khemis bni chagdal,35,0
+1056,Khemis bigoudine,35,0
+1057,Khemis arazane,35,0
+1058,Khemis ait yaddine,35,0
+1059,Khemis ait oufka,35,0
+1060,Khemis ait moussa,35,0
+1061,Khemis addis,35,0
+1062,Ketama,35,0
+1063,Kerrouchen,35,0
+1064,Kermat ben salem,35,0
+1065,Kassarat,35,0
+1066,Kasbat troch,35,0
+1067,Kasbat sidi abdellah ben mbarek,35,0
+1068,Karia benaouda,35,0
+1069,Kaouane,35,0
+1070,Kahf el rhar,35,0
+1071,Kaf nsour,35,0
+1072,Kaceta,35,0
+1073,Kaa asrass,35,0
+1074,Jnane bouih,35,0
+1075,Jemaa takouchte,35,0
+1076,Jemaa oulad aissa,35,0
+1077,Jemaa ntighirt,35,0
+1078,Jemaa moul leblad,35,0
+1079,Jemaa ida oussemlal,35,0
+1080,Jemaa haouafate,35,0
+1081,Jemaa el oued,35,0
+1082,Jemaa el ma bared,35,0
+1083,Jdour,35,0
+1084,Jbiyel,35,0
+1085,Jbiel,35,0
+1086,Jbel aouama,35,0
+1087,Jbarna,35,0
+1088,Jbabra,40,0
+1089,Jaidate,35,0
+1090,Izerbi,35,0
+1091,Irhil nourhou,35,0
+1092,Iouzioua ou neine,35,0
+1093,Iouane,35,0
+1094,Inchaden,35,0
+1095,Inahnahen,35,0
+1096,Imrabten,35,0
+1097,Imouzzer ida ou tanane,35,0
+1098,Imini,35,0
+1099,Imilmaiss,35,0
+1100,Imilchil,35,0
+1101,Imider,35,0
+1102,Imi noulaouen,35,0
+1103,Imi nfast,35,0
+1104,Imi mqourn,35,0
+1105,Imi el had tasguedelft,35,0
+1106,Imhilen,35,0
+1107,Imgdal,35,0
+1108,Imfout,35,0
+1109,Imassine,35,0
+1110,Imadahen,35,0
+1111,Ikniouen,35,0
+1112,Ikaouen,35,0
+1113,Iguidi,35,0
+1114,Igoudar,35,0
+1115,Igmir,35,0
+1116,Ighrem oulad jerrar,35,0
+1117,Ighir melloulen,35,0
+1118,Ighezren,35,0
+1119,Ifrane atlas seghir,35,0
+1120,Ifrane ait assou,35,0
+1121,Ifkirne,35,0
+1122,Idmine,35,0
+1123,Idelsane,35,0
+1124,Ida ou moumen,35,0
+1125,Ida ou kazzou,35,0
+1126,Ida ou guelloul,35,0
+1127,Ida ouazza,35,0
+1128,Ichamraren,35,0
+1129,Ibn yacoub,35,0
+1130,Ibdar,35,0
+1131,Hssyia,35,0
+1132,Hassi blal,35,0
+1133,Hassi berkane,35,0
+1134,Haouzia,35,0
+1135,Hannabou,35,0
+1136,Hamria,35,0
+1137,Hallate,35,0
+1138,Hal el marbaa,35,0
+1139,Hakkama,35,0
+1140,Hajr enhal,35,0
+1141,Hafrat ben taybi,35,0
+1142,Had zerkten,35,0
+1143,Had targa ntouchka,35,0
+1144,Had tahala,35,0
+1145,Had rhoualem,35,0
+1146,Had rhdir krouch,35,0
+1147,Had rharbia,35,0
+1148,Had ras el ain,35,0
+1149,Had raggada,35,0
+1150,Had oulad zbair,35,0
+1151,Had oulad boumoussa,35,0
+1152,Had mzoura,35,0
+1153,Had mramer,35,0
+1154,Had mnabha,35,0
+1155,Had mjatt,35,0
+1156,Had menizla,35,0
+1157,Had jaafra,35,0
+1158,Had imoulass,35,0
+1159,Had imaouen,35,0
+1160,Had igli,35,0
+1161,Had fraita,35,0
+1162,Had draa,35,0
+1163,Haddada el gharb,35,0
+1164,Had brachoua,35,0
+1165,Had bni batao,35,0
+1166,Had ait ouribel,35,0
+1167,Had ait mimoun,35,0
+1168,Had ait belfaa,35,0
+1169,Had affela irhir,35,0
+1170,Had abadallah rhiate,35,0
+1171,Gzenaya,35,0
+1172,Guettaya,35,0
+1173,Guers tiallaline,35,0
+1174,Guernane,35,0
+1175,Guemassa,35,0
+1176,Guefait,35,0
+1177,Ghessate,35,0
+1178,Galaz,35,0
+1179,Fritissa,35,0
+1180,Foum oudi,35,0
+1181,Foum jemaa,35,0
+1182,Foum el anser,35,0
+1183,Fifi,35,0
+1184,Fezouata,35,0
+1185,Fedalate,35,0
+1186,Fechtala,35,0
+1187,Fazna,35,0
+1188,Fask,35,0
+1189,Esbiaat,35,0
+1190,Enjil ait lahcen,35,0
+1191,Enjil,35,0
+1192,El melha,35,0
+1193,El maader el kebir,35,0
+1194,El hammam jbel doum,35,0
+1195,El aioune charkya,35,0
+1196,El aderj,35,0
+1197,El orjane,35,0
+1198,El morhrane,35,0
+1199,El mers,35,0
+1200,El mechrek,35,0
+1201,El krifate,35,0
+1202,El kreima,35,0
+1203,El krazza,35,0
+1204,El krassi,35,0
+1205,El koudia,35,0
+1206,El kensara,35,0
+1207,El kebab,35,0
+1208,El hydana,35,0
+1209,El hri,35,0
+1210,El hammam,35,0
+1211,El hagagcha,35,0
+1212,El hadj kaddour,35,0
+1213,El haddada,35,0
+1214,El gueffaf,35,0
+1215,El fokra,35,0
+1216,El fendeq,35,0
+1217,El faid,35,0
+1218,El borch,35,0
+1219,El blida,35,0
+1220,El bessara,35,0
+1221,El bessabssa,35,0
+1222,El bazzaza,35,0
+1223,El arjate,35,0
+1224,El aouinet,35,0
+1225,El aioune,35,0
+1226,El aamria,35,0
+1227,Ejjouala,35,0
+1228,Dzouz,35,0
+1229,Douira,35,0
+1230,Douar sour,35,0
+1231,Douar site,40,0
+1232,Douar ouled naceur,35,0
+1233,Douar ait ali,35,0
+1234,Deroua oulad ziane,35,0
+1235,Derkoul,35,0
+1236,Derdera,35,0
+1237,Dechra,35,0
+1238,Dcheira tafoudart,35,0
+1239,Dayat aoua,35,0
+1240,Dar si aissa,35,0
+1241,Dar laaslouji,35,0
+1242,Dar el hamra,35,0
+1243,Dar chaoui,35,0
+1244,Dar chaffai,35,0
+1245,Dar ben saddouk,35,0
+1246,Dar bel amri,35,0
+1247,Dar bahbaz,35,0
+1248,Chtaiba,35,0
+1249,Chouafaa,35,0
+1250,Chorfa mdarhra,35,0
+1251,Chbanate,35,0
+1252,Chakrane,35,0
+1253,Brikcha,35,0
+1254,Bridia,35,0
+1255,Bouzerz,35,0
+1256,Bouzeroual,35,0
+1257,Bouzemlane,35,0
+1258,Bouya omar,35,0
+1259,Boutrouch,35,0
+1260,Boutfarda,35,0
+1261,Boured,35,0
+1262,Boumeriem,35,0
+1263,Boulanouar,35,0
+1264,Boukhrisse,35,0
+1265,Boukchmir,35,0
+1266,Bouhouda,35,0
+1267,Bouhlou,35,0
+1268,Bouchfaa,35,0
+1269,Bouchabel,35,0
+1270,Boucedra,35,0
+1271,Bouazzer,35,0
+1272,Bou azmou,35,0
+1273,Bouayache,35,0
+1274,Bouarous,35,0
+1275,Bouantar,35,0
+1276,Bouanane,35,0
+1277,Bouaboute,35,0
+1278,Bni karrich fouki,35,0
+1279,Bni ahmed gharbia,35,0
+1280,Bni zoli,35,0
+1281,Bni smir,35,0
+1282,Bni smih,35,0
+1283,Bni sidel louta,35,0
+1284,Bni quolla,35,0
+1285,Bni oulid,35,0
+1286,Bni mhammed,35,0
+1287,Bni korra,35,0
+1288,Bni khloug,35,0
+1289,Bni hassane,35,0
+1290,Bni bounsar,35,0
+1291,Bni bchir,35,0
+1292,Bni ahmed,35,0
+1293,Bni abdallah,35,0
+1294,Bleida,35,0
+1295,Bizdad,35,0
+1296,Bittit,35,0
+1297,Bir tamtam,35,0
+1298,Bir taleb,35,0
+1299,Bir mezoui,35,0
+1300,Bghaghza,35,0
+1301,Bessabes,35,0
+1302,Berkine,35,0
+1303,Bensergao,35,0
+1304,Bennabet,35,0
+1305,Beni gmil mestassa,35,0
+1306,Beni bou ifrour,35,0
+1307,Beni yder,35,0
+1308,Beni tajjite,35,0
+1309,Beni selmane,35,0
+1310,Beni rzen,35,0
+1311,Beni ounjil tafraoute,35,0
+1312,Beni mgara,35,0
+1313,Beni lennt,35,0
+1314,Beni bouzra,35,0
+1315,Beni ammar,35,0
+1316,Beni ali,35,0
+1317,Benguerir base militaire,35,0
+1318,Ben smim,35,0
+1319,Ben mansour,35,0
+1320,Ben abid,35,0
+1321,Beddouza,35,0
+1322,Bechiyine,35,0
+1323,Bahriyne el aouama,35,0
+1324,Bahraouiyne tanja,35,0
+1325,Bab el mrouj,35,0
+1326,Bab bouidir,35,0
+1327,Bab berret,35,0
+1328,Bab ouandar,35,0
+1329,Bab marzouka,35,0
+1330,Azzaba,35,0
+1331,Azrar,35,0
+1332,Aziar,35,0
+1333,Azgour,35,0
+1334,Atouabet,35,0
+1335,Atiamim,35,0
+1336,Assoul,35,0
+1337,Assif el mal,35,0
+1338,Asserratou,35,0
+1339,Assebbab,35,0
+1340,Assaki,35,0
+1341,Assaka,35,0
+1342,Assais,35,0
+1343,Asrir oued ferkla,35,0
+1344,Asrir azouafit,35,0
+1345,Asmaten,35,0
+1346,Askaoun,35,0
+1347,Asjen,35,0
+1348,Asifane,35,0
+1349,Asdif,35,0
+1350,Arhbalou nkerdouss,35,0
+1351,Arhbalou akorare,35,0
+1352,Arhbala,35,0
+1353,Arhbal,35,0
+1354,Argana,35,0
+1355,Arba oulad bou ali,35,0
+1356,Arbaa sahel,35,0
+1357,Arbaa ras mouka,35,0
+1358,Arbaa ou aoula,35,0
+1359,Arba ait ahmed,35,0
+1360,Arbaa ida ou trouma,35,0
+1361,Arbaa ida ougourd,35,0
+1362,Arbaa ait abdellah,35,0
+1363,Arbaa tirhedouine,35,0
+1364,Arbaa taourirt,35,0
+1365,Arbaa shoul,35,0
+1366,Arbaa ouakabli,35,0
+1367,Arbaa maadna,35,0
+1368,Arbaa khattazakarne,35,0
+1369,Arbaa douirane,35,0
+1370,Arbaa chtouka,35,0
+1371,Arbaa beni ftah,35,0
+1372,Arbaa ayacha,35,0
+1373,Arbaa assais,35,0
+1374,Arbaa assads,35,0
+1375,Aoura,35,0
+1376,Aouinate tourkoz,35,0
+1377,Aouinate ait oussa,35,0
+1378,Anzou,35,0
+1379,Anzal,35,0
+1380,Anougal,35,0
+1381,Anoual bouchaouen,35,0
+1382,Anmiter ounilla,35,0
+1383,Anfeg,35,0
+1384,Anezi,35,0
+1385,Anergui,35,0
+1386,Anemzi,35,0
+1387,Anameur,35,0
+1388,Amtar,35,0
+1389,Amsra,35,0
+1390,Amskroud,35,0
+1391,Amouguer,35,0
+1392,Amerzgane,35,0
+1393,Amelago,35,0
+1394,Almis marmoucha,35,0
+1395,Almis guigou,35,0
+1396,Allougoum,35,0
+1397,Allal tazi,35,0
+1398,Al mahbass,35,0
+1399,Al aouamra,35,0
+1400,Aksri,35,0
+1401,Akka ighane,35,0
+1402,Akermoud,35,0
+1403,Akerma,35,0
+1404,Ajermounas,35,0
+1405,Ait sedrate sahl charkia,35,0
+1406,Ait sedrate jbel el oulia,35,0
+1407,Ait sedrate jbel,35,0
+1408,Ait rahhou mjatt,35,0
+1409,Ait hamad ribaa,35,0
+1410,Ait brahim ou youssef,35,0
+1411,Ait aissa addi,35,0
+1412,Ait ahmad ou haddou,35,0
+1413,Ait youssef ou ali,35,0
+1414,Ait youl,35,0
+1415,Ait yahia ou alla,35,0
+1416,Ait yaazem,35,0
+1417,Ait tamlil,35,0
+1418,Ait tamejoute,35,0
+1419,Ait taguella,35,0
+1420,Ait sidi daoud,35,0
+1421,Ait sebaa,35,0
+1422,Ait saoun,35,0
+1423,Ait ridi,35,0
+1424,Ait oumghar,35,0
+1425,Ait oufella,35,0
+1426,Ait ouarda,40,0
+1427,Ait ouallal,35,0
+1428,Ait ouadrim,35,0
+1429,Ait ouabelli,35,0
+1430,Ait othman,35,0
+1431,Ait mhamed,35,0
+1432,Ait issafen,35,0
+1433,Ait ishak,35,0
+1434,Ait igas,35,0
+1435,Ait ichou,35,0
+1436,Ait hnini,35,0
+1437,Ait hani,35,0
+1438,Ait hamza,35,0
+1439,Ait hammou,35,0
+1440,Ait hadi,35,0
+1441,Ait faska,35,0
+1442,Ait erkha,35,0
+1443,Ait el mane,35,0
+1444,Ait el farsi,35,0
+1445,Ait daoud,35,0
+1446,Ait boufoulne,35,0
+1447,Ait blal,35,0
+1448,Ait belkacem,35,0
+1449,Ait bazza,35,0
+1450,Ait attab,35,0
+1451,Ait ammar,35,0
+1452,Ait abdallah boukhamouj,35,0
+1453,Ait abdallah,35,0
+1454,Ait aadel,35,0
+1455,Aioun sename,35,0
+1456,Ain zohra,35,0
+1457,Ain es sfa,40,0
+1458,Ain el fendel,35,0
+1459,Ain zelten,35,0
+1460,Ain sbit,35,0
+1461,Ain nzarh,35,0
+1462,Ain mediouna,35,0
+1463,Ain maatouf,35,0
+1464,Ain legdeh,35,0
+1465,Ain kicher,35,0
+1466,Ain kerma,35,0
+1467,Ain kansara,35,0
+1468,Ain johra,35,0
+1469,Ain igli,35,0
+1470,Ain el orma,35,0
+1471,Ain el hamra,35,0
+1472,Ain el guenfouda,35,0
+1473,Ain echchair,35,0
+1474,Ain dorij,35,0
+1475,Ain deffali,35,0
+1476,Ain chouater,35,0
+1477,Ain boumassay,35,0
+1478,Ain benabbou,35,0
+1479,Ain barda,35,0
+1480,Ain ariss,35,0
+1481,Ain aicha ait saadelli,35,0
+1482,Ain aicha,35,0
+1483,Ahmar,35,0
+1484,Ahl tifnoute,35,0
+1485,Ahlaf,35,0
+1486,Ahdil,35,0
+1487,Aguinane,35,0
+1488,Aguerd tamanart,40,0
+1489,Aguerd ntezke,35,0
+1490,Agoudim,35,0
+1491,Aghbalou zaouia,35,0
+1492,Aghbalou nserdane,35,0
+1493,Aghbalou,35,0
+1494,Agdal imilchil,35,0
+1495,Afsou,35,0
+1496,Afereket ait yassine,35,0
+1497,Afalla issen,35,0
+1498,Aereport oujda angad,35,0
+1499,Aday almezouarte,35,0
+1500,Achlouj,35,0
+1501,Achbarou,35,0
+1502,Abteh,35,0
+1503,Abainou,35,0
+1504,Abadou,35,0
+1505,Abachkou,35,0
+1506,Aazanen,35,0
+1507,Bni ansar,40,0
+1508,Dar kadari,40,0
+1509,Douar chaouf el ayadi,35,0
+1510,El marsa,35,0
+1511,Layayeta,35,0
+1512,Lissasfa,35,0
+1513,Ouled Teima,40,0
+1514,Region agadir,35,0
+1515,Sidi bouknadel,35,0
+1516,Tleta loulad,35,0
+1517,Volubilis,35,0
+1518,Zaaroura,35,0
+1519,Zagota,35,0
+1520,Zaouia ahensal,35,0
+1521,Zaouia ait sidi abdesslam,35,0
+1522,Zaouia ben hmida,35,0
+1523,Zaouia bougrine,35,0
+1524,Zaouia kadiria,35,0
+1525,Zaouia nouaceur,35,0
+1526,Zaouia sidi abdejlil,35,0
+1527,Zaouia sidi ahmed ou moussa,35,0
+1528,Zaouia sidi hamza,35,0
+1529,Zaouia sidi kacem,40,0
+1530,Zaouiat annahlia,35,0
+1531,Zaouiat ben hamdoune,35,0
+1532,Zaouiat el kermate,35,0
+1533,Zaouiat sidi tahar,40,0
+1534,Zaouit el bir,35,0
+1535,Zaouit sidi salah,35,0
+1536,Zayest,35,0
+1537,Zegzel,35,0
+1538,Zellidja boubker,35,0
+1539,Zemamra chaouia,35,0
+1540,Zemrane,35,0
+1541,Zemrane cherqia,35,0
+1542,Zerarda,40,0
+1543,Zhiliga,35,0
+1544,Ziaida,35,0
+1545,Zirara,35,0
+1546,Zoco jemis de anyera,35,0
+1547,Zouada,35,0
+1548,Zouair,35,0
+1549,Zoualet,35,0
+1550,Zoudj bghal,40,0
+1551,Zrigate,40,0
+1552,Zrizer,35,0

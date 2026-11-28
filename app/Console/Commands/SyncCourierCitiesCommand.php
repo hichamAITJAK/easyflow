@@ -13,6 +13,7 @@ use App\Services\Connectivity\Onessta\OnesstaClient;
 use App\Services\Connectivity\OzonExpress\OzonExpressClient;
 use App\Services\Connectivity\Sendit\AuthService;
 use App\Services\Connectivity\Sendit\DistrictService;
+use App\Services\Operations\Couriers\HavanaService;
 use App\Services\Operations\Couriers\OnesstaService;
 use Illuminate\Console\Command;
 use RuntimeException;
@@ -62,6 +63,8 @@ class SyncCourierCitiesCommand extends Command
                     Courier::FORCELOG => $this->syncForceLog(),
                     Courier::AMEEX => $this->syncAmeex(),
                     Courier::ONESSTA => $this->syncOnessta(),
+                    // No cities API: the list is Havana's own export file.
+                    Courier::HAVANA => HavanaService::upsertCities(),
                     default => throw new RuntimeException('no cities API is wired up for this courier yet'),
                 };
 

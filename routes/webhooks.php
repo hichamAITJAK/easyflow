@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Webhooks\HavanaWebhookController;
 use App\Http\Controllers\Webhooks\OnesstaWebhookController;
 use App\Http\Controllers\Webhooks\ShopifyComplianceWebhookController;
 use App\Http\Controllers\Webhooks\ShopifyWebhookController;
@@ -72,3 +73,13 @@ Route::prefix('webhooks/shopify')->name('webhooks.shopify.')->middleware('thrott
 Route::post('/webhooks/onessta', [OnesstaWebhookController::class, 'handle'])
     ->middleware('throttle:webhook-courier')
     ->name('webhooks.onessta.receive');
+
+/*
+ * Havana Express parcel status updates. Each vendor sets the webhook up in
+ * their own Havana dashboard, so the URL names the business; the
+ * controller checks X-Havana-Signature against the webhook secret saved
+ * on that business's Havana account.
+ */
+Route::post('/webhooks/havana/{business:slug}', [HavanaWebhookController::class, 'handle'])
+    ->middleware('throttle:webhook-courier')
+    ->name('webhooks.havana.receive');

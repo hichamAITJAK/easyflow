@@ -9,6 +9,7 @@ use App\Models\DeliveryCourrier;
 use App\Services\Connectivity\Ameex\AmeexClient;
 use App\Services\Connectivity\Coliix\ColiixClient;
 use App\Services\Connectivity\ForceLog\ForceLogClient;
+use App\Services\Connectivity\Havana\HavanaClient;
 use App\Services\Connectivity\Onessta\OnesstaClient;
 use App\Services\Connectivity\OzonExpress\OzonExpressClient;
 use App\Services\Connectivity\Sendit\AuthService;
@@ -110,6 +111,22 @@ trait ConnectsDeliveryAccount
             } catch (RequestException) {
                 return back()->withErrors(['api_key' => __('Those Onessta credentials were rejected. Double-check them and try again.')]);
             }
+        } elseif ($courier->slug === Courier::HAVANA->value) {
+            $credentials = ['api_key' => $data['api_key']];
+
+            // Havana has no "check credentials" endpoint: one row of the
+            // vendor's own orders is authenticated and read-only, so it
+            // proves the key. Its city list has no endpoint either and is
+            // loaded from the export file.
+            try {
+                if (! (new HavanaClient($data['api_key']))->verifyCredentials()) {
+                    return back()->withErrors(['api_key' => __('Those Havana Express credentials were rejected. Double-check them and try again.')]);
+                }
+
+                $status = DeliveryAccountStatus::ACTIVE;
+            } catch (ConnectionException) {
+                return back()->withErrors(['api_key' => __('Could not reach Havana Express — check your connection and try again.')]);
+            }
         } elseif ($courier->slug === Courier::FORCELOG->value) {
             $credentials = ['api_key' => $data['api_key']];
 
@@ -150,6 +167,7 @@ trait ConnectsDeliveryAccount
                 'collect_city_id' => $data['collect_city_id'],
                 'label' => $data['label'],
                 'api_credentials' => json_encode($credentials),
+                'webhook_secret' => $courier->slug === Courier::HAVANA->value ? (trim((string) ($data['webhook_secret'] ?? '')) ?: null) : null,
                 'status' => $status,
                 'is_default' => ! DeliveryAccount::where('business_id', $businessId)->exists(),
             ]);

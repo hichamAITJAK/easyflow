@@ -69,6 +69,7 @@ export function ConnectCourierDialog({
     }));
 
     const senditWebhookUrl = `${window.location.origin}/webhooks/sendit/${businessSlug}`;
+    const havanaWebhookUrl = `${window.location.origin}/webhooks/havana/${businessSlug}`;
 
     return (
         <Dialog
@@ -414,6 +415,87 @@ export function ConnectCourierDialog({
                                     </>
                                 )}
 
+                                {courier.slug === 'Havana Express' && (
+                                    <>
+                                        <Field>
+                                            <FieldLabel htmlFor="api_key">
+                                                {t('Havana Express API key')}
+                                            </FieldLabel>
+                                            <Input
+                                                id="api_key"
+                                                name="api_key"
+                                                type="password"
+                                                required
+                                                autoComplete="off"
+                                            />
+                                            <FieldDescription>
+                                                {t(
+                                                    'In Havana Express, open API Vendeur and copy your API key.',
+                                                )}
+                                            </FieldDescription>
+                                            <FieldError>
+                                                {errors.api_key}
+                                            </FieldError>
+                                        </Field>
+                                        <Field>
+                                            <FieldLabel htmlFor="havana_webhook_url">
+                                                {t('Webhook URL')}
+                                            </FieldLabel>
+                                            <div className="flex gap-2">
+                                                <Input
+                                                    id="havana_webhook_url"
+                                                    value={havanaWebhookUrl}
+                                                    readOnly
+                                                    onFocus={(event) =>
+                                                        event.currentTarget.select()
+                                                    }
+                                                    className="font-mono text-xs"
+                                                />
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="icon"
+                                                    className="shrink-0"
+                                                    aria-label={t('Copy')}
+                                                    onClick={() =>
+                                                        copy(havanaWebhookUrl)
+                                                    }
+                                                >
+                                                    {copiedText ===
+                                                    havanaWebhookUrl ? (
+                                                        <Check />
+                                                    ) : (
+                                                        <Copy />
+                                                    )}
+                                                </Button>
+                                            </div>
+                                            <FieldDescription>
+                                                {t(
+                                                    'Optional. Paste this URL into the Webhooks section of Havana Express to get parcel statuses right away.',
+                                                )}
+                                            </FieldDescription>
+                                        </Field>
+                                        <Field>
+                                            <FieldLabel htmlFor="webhook_secret">
+                                                {t('Webhook secret')}
+                                            </FieldLabel>
+                                            <Input
+                                                id="webhook_secret"
+                                                name="webhook_secret"
+                                                type="password"
+                                                autoComplete="off"
+                                            />
+                                            <FieldDescription>
+                                                {t(
+                                                    'The secret Havana Express shows for that webhook. Leave it empty to skip the webhook: statuses are then checked every 30 minutes.',
+                                                )}
+                                            </FieldDescription>
+                                            <FieldError>
+                                                {errors.webhook_secret}
+                                            </FieldError>
+                                        </Field>
+                                    </>
+                                )}
                                 {courier.slug === 'FORCELOG' && (
                                     <Field>
                                         <FieldLabel htmlFor="api_key">

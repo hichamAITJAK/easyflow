@@ -47,6 +47,7 @@ class CourierController extends Controller
         Courier::FORCELOG->value,
         Courier::AMEEX->value,
         Courier::ONESSTA->value,
+        Courier::HAVANA->value,
     ];
 
     public function index(): Response

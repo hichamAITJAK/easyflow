@@ -12,4 +12,5 @@ enum Courier: string
     case CATHEDIS = 'Cathedis';
     case SPEEDAF = 'Speedaf Express';
     case ONESSTA = 'Onessta';
+    case HAVANA = 'Havana Express';
 }

@@ -5,6 +5,7 @@ namespace App\Interfaces;
 use App\DTOs\Ameex\AmeexParcelDTO;
 use App\DTOs\Coliix\ColiixParcelDTO;
 use App\DTOs\ForceLog\ForceLogParcelDTO;
+use App\DTOs\Havana\HavanaParcelDTO;
 use App\DTOs\Onessta\OnesstaParcelDTO;
 use App\DTOs\OzonExpress\OzonExpressParcelDTO;
 use App\DTOs\Sendit\SenditParcelDTO;
@@ -35,7 +36,8 @@ interface DeliveryCourierInterface
     |ColiixParcelDTO
     |ForceLogParcelDTO
     |AmeexParcelDTO
-    |OnesstaParcelDTO;
+    |OnesstaParcelDTO
+    |HavanaParcelDTO;
 
     /**
      * Translate this courier's own raw delivery/tracking status string into

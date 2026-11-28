@@ -50,6 +50,12 @@ class DeliveryCourrierSeeder extends Seeder
                 'description' => 'Moroccan delivery courier offering nationwide COD parcel delivery.',
                 'logo' => '/assets/images/onessta_icon.png',
             ],
+            [
+                'name' => Courier::HAVANA->value,
+                'slug' => Courier::HAVANA->value,
+                'description' => 'Moroccan delivery courier covering more than 1500 cities, with COD.',
+                'logo' => null,
+            ],
         ];
 
         foreach ($couriers as $courier) {
