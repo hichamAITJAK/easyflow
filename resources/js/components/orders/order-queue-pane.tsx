@@ -126,6 +126,10 @@ export function OrderQueuePane({
         useState<OrderConfirmationStatus | null>(null);
     const updating = pendingStatus !== null;
 
+    // A delivered order is closed to confirmation agents (this pane is
+    // theirs alone; the server refuses the change too).
+    const locked = order?.delivery_status === 'delivered';
+
     /** Scopes the keyboard shortcuts to this pane — see the listener below. */
     const paneRef = useRef<HTMLDivElement>(null);
     /** Dialled by the `C` shortcut, so it goes through a real anchor. */
@@ -149,6 +153,7 @@ export function OrderQueuePane({
     ) => {
         if (
             !order ||
+            locked ||
             (expectedOrderId != null && expectedOrderId !== order.id)
         ) {
             return;
@@ -497,7 +502,7 @@ export function OrderQueuePane({
                             <Button
                                 type="button"
                                 className="h-12 flex-1 text-base"
-                                disabled={updating}
+                                disabled={updating || locked}
                                 aria-label={t(
                                     'Change status. Currently :status',
                                     {
@@ -689,6 +694,7 @@ export function OrderQueuePane({
                                 variant="destructive"
                                 disabled={
                                     updating ||
+                                    locked ||
                                     order.confirmation_status === 'cancelled'
                                 }
                                 onSelect={() => setCancelOpen(true)}

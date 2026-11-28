@@ -117,7 +117,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
  * fix it right where they're already looking, instead of a trip back to
  * the datatable's agent column.
  */
-function AssignedAgent({
+export function AssignedAgent({
     order,
     agents,
     onAssigned,
@@ -232,7 +232,7 @@ function AssignedAgent({
  * holds each one, so the agent on the call knows what this customer
  * already ordered before confirming another.
  */
-function SamePhoneOrders({ orders }: { orders: SamePhoneOrder[] }) {
+export function SamePhoneOrders({ orders }: { orders: SamePhoneOrder[] }) {
     const { t } = useTranslation();
 
     return (

@@ -125,9 +125,11 @@ export function CreateShipmentDialog({
             setCityId(null);
             setCityOptions([]);
             setAddress(order?.customer_address ?? '');
-            setParcelOpen(false);
-            setParcelFragile(false);
-            setParcelReplace(false);
+            // What was already chosen on the order (the order popup lets
+            // these be set ahead of shipping) is the starting point.
+            setParcelOpen(order?.parcel_open === true);
+            setParcelFragile(order?.parcel_fragile === true);
+            setParcelReplace(order?.parcel_replace === true);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
@@ -463,6 +465,7 @@ export function CreateShipmentDialog({
                                     <Input
                                         id="parcel_nature"
                                         name="parcel_nature"
+                                        defaultValue={order.parcel_nature ?? ''}
                                         placeholder={t('e.g. Clothing')}
                                     />
                                     <InputError
@@ -477,6 +480,7 @@ export function CreateShipmentDialog({
                                     <Input
                                         id="parcel_note"
                                         name="parcel_note"
+                                        defaultValue={order.parcel_note ?? ''}
                                     />
                                     <InputError message={errors.parcel_note} />
                                 </div>

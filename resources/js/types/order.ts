@@ -126,6 +126,9 @@ export type Order = {
         platform?: { id: number; name: string } | null;
     } | null;
     source_platform: string;
+    /** The order's own id on the store's side (a number, or a Shopify global id). */
+    external_order_id?: string | null;
+    customer_ip_address?: string | null;
     assigned_agent_id: number | null;
     assigned_agent?: {
         id: number;

@@ -997,11 +997,27 @@ export default function OrdersIndex({
                 stores={stores}
             />
             <OrderViewDialog
+                // Per order, so nothing typed or opened in one popup carries
+                // over to the next.
+                key={viewOrder?.id ?? 'none'}
                 open={viewOrder !== null}
                 onOpenChange={(open) => !open && setViewOrder(null)}
-                order={viewOrder}
-                onCreateShipment={setShipmentOrder}
+                // The row as the list has it now, not as it was when the
+                // popup opened: an action taken from another dialog shows up.
+                order={
+                    viewOrder
+                        ? (orders.data.find((row) => row.id === viewOrder.id) ??
+                          viewOrder)
+                        : null
+                }
                 agents={agents}
+                isAdmin={isAdmin}
+                onCreateShipment={setShipmentOrder}
+                onEdit={setEditOrder}
+                onCancel={setCancelOrder}
+                onDelete={setDeleteOrder}
+                onBlacklist={setBlacklistOrder}
+                onChangeRecipient={setRecipientOrder}
             />
             <OrderDeleteDialog
                 open={deleteOrder !== null}

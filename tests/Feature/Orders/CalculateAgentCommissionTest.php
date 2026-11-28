@@ -2,6 +2,7 @@
 
 use App\Enums\OrderConfirmationStatus;
 use App\Enums\OrderDeliveryStatus;
+use App\Enums\UserRole;
 use App\Events\Order\OrderConfirmed;
 use App\Listeners\Order\CalculateAgentCommission;
 use App\Models\CommissionLedgerEntry;
@@ -338,4 +339,105 @@ test('commissions:fix-double-payments leaves percentage rules and invoiced payme
     $this->artisan('commissions:fix-double-payments', ['--fix' => true])->assertSuccessful();
 
     expect(earnedEntriesFor($order->id))->toBe(2);
+});
+
+test('a confirmation agent can no longer change the status of a delivered order, but an admin can', function () {
+    [$admin, $agent, $order] = makeCommissionableOrder([
+        'confirmation_status' => 'submitted_to_courier',
+        'delivery_status' => 'delivered',
+    ]);
+    $agent->update(['role' => UserRole::CONFIRMATION_AGENT]);
+
+    // On the web and through the mobile API alike: both go through the
+    // same service.
+    $this->actingAs($agent)
+        ->patch(route('orders.status', $order), ['confirmation_status' => 'callback'])
+        ->assertStatus(422);
+
+    $this->actingAs($agent)
+        ->patch(route('orders.status', $order), [
+            'confirmation_status' => 'cancelled',
+            'cancellation_reason_code' => 'out_of_stock',
+        ])
+        ->assertStatus(422);
+
+    expect($order->fresh()->confirmation_status)->toBe(OrderConfirmationStatus::SUBMITTED_TO_COURIER);
+
+    $this->actingAs($admin->fresh())
+        ->patch(route('orders.status', $order), ['confirmation_status' => 'callback'])
+        ->assertRedirect();
+
+    expect($order->fresh()->confirmation_status)->toBe(OrderConfirmationStatus::CALLBACK);
+});
+
+test('an agent can still change an order that is shipped but not delivered yet', function () {
+    [, $agent, $order] = makeCommissionableOrder([
+        'confirmation_status' => 'confirmed',
+        'delivery_status' => 'out_for_delivery',
+    ]);
+    $agent->update(['role' => UserRole::CONFIRMATION_AGENT]);
+
+    $this->actingAs($agent)
+        ->patch(route('orders.status', $order), ['confirmation_status' => 'callback'])
+        ->assertRedirect();
+
+    expect($order->fresh()->confirmation_status)->toBe(OrderConfirmationStatus::CALLBACK);
+});
+
+test('the order popup saves the note and the parcel details one field at a time', function () {
+    [$admin, , $order] = makeCommissionableOrder();
+
+    $this->actingAs($admin->fresh())
+        ->postJson(route('orders.details', $order), ['notes' => 'Call after 6pm'])
+        ->assertOk()
+        ->assertJsonPath('order.notes', 'Call after 6pm');
+
+    $this->actingAs($admin->fresh())
+        ->postJson(route('orders.details', $order), ['parcel_fragile' => true, 'parcel_nature' => 'Food supplement'])
+        ->assertOk()
+        ->assertJsonPath('order.parcel_fragile', true);
+
+    $order->refresh();
+
+    // The note sent first is untouched by the second save.
+    expect($order->notes)->toBe('Call after 6pm')
+        ->and($order->parcel_fragile)->toBeTrue()
+        ->and($order->parcel_nature)->toBe('Food supplement')
+        ->and($order->parcel_open)->toBeNull();
+});
+
+test('parcel details close once the order is shipped, the note stays open', function () {
+    [$admin, , $order] = makeCommissionableOrder(['courier_tracking_number' => 'TRK-1']);
+
+    $this->actingAs($admin->fresh())
+        ->postJson(route('orders.details', $order), ['parcel_fragile' => true])
+        ->assertStatus(422);
+
+    $this->actingAs($admin->fresh())
+        ->postJson(route('orders.details', $order), ['notes' => 'Customer called back'])
+        ->assertOk();
+
+    expect($order->fresh()->parcel_fragile)->toBeNull()
+        ->and($order->fresh()->notes)->toBe('Customer called back');
+});
+
+test('the order popup cannot save on another business order, or an agent on a colleague order', function () {
+    [, $agent, $order] = makeCommissionableOrder();
+    $agent->update(['role' => UserRole::CONFIRMATION_AGENT]);
+
+    $this->actingAs(makeBusinessUser())
+        ->postJson(route('orders.details', $order), ['notes' => 'x'])
+        ->assertNotFound();
+
+    $colleague = User::factory()->create(['business_id' => $order->business_id, 'role' => UserRole::CONFIRMATION_AGENT]);
+
+    $this->actingAs($colleague)
+        ->postJson(route('orders.details', $order), ['notes' => 'x'])
+        ->assertForbidden();
+
+    $this->actingAs($agent->fresh())
+        ->postJson(route('orders.details', $order), ['notes' => 'mine'])
+        ->assertOk();
+
+    expect($order->fresh()->notes)->toBe('mine');
 });

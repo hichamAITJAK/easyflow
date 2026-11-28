@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
     ArrowDown,
@@ -65,7 +65,7 @@ import {
 } from '@/lib/order-status';
 import { formatMoroccoPhoneForWhatsApp } from '@/lib/phone';
 import { cn } from '@/lib/utils';
-import type { Order, OrderFilters } from '@/types';
+import type { Order, OrderFilters, PageProps } from '@/types';
 
 export type AgentOption = { id: number; name: string; avatar: string | null };
 
@@ -113,8 +113,28 @@ function ConfirmationStatusPopover({
     onCancel: (order: Order) => void;
 }) {
     const { t } = useTranslation();
+    const { auth } = usePage<PageProps>().props;
     const [open, setOpen] = useState(false);
     const [updating, setUpdating] = useState(false);
+
+    // A delivered order is closed to confirmation agents (the server
+    // refuses the change too): show the status, offer nothing to pick.
+    if (
+        auth.user?.role === 'confirmation_agent' &&
+        order.delivery_status === 'delivered'
+    ) {
+        return (
+            <Badge
+                variant="outline"
+                className={cn(
+                    confirmationStatusColors[order.confirmation_status],
+                    statusChipClass,
+                )}
+            >
+                {t(confirmationStatusLabels[order.confirmation_status])}
+            </Badge>
+        );
+    }
 
     return (
         <Popover open={open} onOpenChange={setOpen}>

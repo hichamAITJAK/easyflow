@@ -244,6 +244,14 @@ class OrderService
             throw new InvalidArgumentException('A cancellation reason code is required to cancel an order.');
         }
 
+        // A delivered parcel is finished business: the customer has it and
+        // the money is counted. A confirmation agent can no longer move the
+        // order (un-confirming or cancelling it would also undo figures the
+        // agent is paid on); an admin still can, to correct a mistake.
+        if ($actor?->role === UserRole::CONFIRMATION_AGENT && $order->delivery_status === OrderDeliveryStatus::DELIVERED) {
+            throw new InvalidArgumentException(__('This order is delivered: its status can no longer be changed.'));
+        }
+
         $fromStatus = $order->confirmation_status;
 
         // UC-25: a test order reaching CONFIRMED never actually becomes

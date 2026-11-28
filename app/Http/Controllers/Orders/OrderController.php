@@ -16,6 +16,7 @@ use App\Http\Requests\BlacklistOrderRequest;
 use App\Http\Requests\ChangeRecipientRequest;
 use App\Http\Requests\CreateShipmentRequest;
 use App\Http\Requests\StoreOrderRequest;
+use App\Http\Requests\UpdateOrderDetailsRequest;
 use App\Http\Requests\UpdateOrderRequest;
 use App\Http\Requests\UpdateOrderStatusRequest;
 use App\Models\DeliveryAccount;
@@ -289,6 +290,38 @@ class OrderController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Order updated.')]);
 
         return back(fallback: route('orders.index'));
+    }
+
+    /**
+     * Save the order's note or its parcel handling from the order popup,
+     * one field at a time. XHR, and POST rather than PATCH: the popup must
+     * stay open while it saves, and the production host's WAF resets
+     * PATCH requests made by fetch (see lib/method-spoofing.ts).
+     *
+     * How the parcel is handled is what the courier was told when the
+     * parcel was created, so those fields close once the order is shipped;
+     * the note stays editable.
+     */
+    public function updateDetails(UpdateOrderDetailsRequest $request, Order $order): JsonResponse
+    {
+        $user = $request->user();
+
+        abort_unless($order->business_id === $user->business_id, 403);
+        abort_if($this->isScopedAgent($user) && $order->assigned_agent_id !== $user->id, 403);
+
+        $data = $request->validated();
+
+        $shipped = $order->courier_tracking_number !== null || $order->delivery_guy_id !== null;
+
+        if ($shipped && array_diff_key($data, ['notes' => true]) !== []) {
+            abort(422, __('This order is already shipped: its parcel details can no longer be changed.'));
+        }
+
+        $order->update($data);
+
+        return response()->json(['order' => $order->only([
+            'id', 'notes', 'parcel_note', 'parcel_nature', 'parcel_open', 'parcel_fragile', 'parcel_replace', 'updated_at',
+        ])]);
     }
 
     /**
