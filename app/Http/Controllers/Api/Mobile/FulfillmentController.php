@@ -47,6 +47,9 @@ class FulfillmentController extends Controller
 {
     use ScopesAgentAccess;
 
+    /** The most parcels pending() lists at once. */
+    private const PENDING_LIMIT = 200;
+
     public function __construct(
         private readonly OrderService $orders,
         private readonly OrderStockService $stock,
@@ -70,6 +73,49 @@ class FulfillmentController extends Controller
             'returns_pending' => $this->applyFulfilmentStoreScope(Order::where('business_id', $businessId), $request->user())
                 ->whereIn('delivery_status', [OrderDeliveryStatus::RETURNED_IN_TRANSIT, OrderDeliveryStatus::REFUSED])
                 ->count(),
+        ]);
+    }
+
+    /**
+     * The parcels behind one of summary()'s two counters: what is waiting
+     * to be prepared, or what is on its way back to be received.
+     *
+     * Same filters as the counters, so the list and its number always
+     * agree. Oldest first: the parcel that has waited longest leads, so
+     * nothing is forgotten at the bottom. Each parcel comes with the one
+     * action a scan would offer for it, exactly as scan() reports it.
+     *
+     * Capped: this is a worklist to act on, not an archive. `total` says
+     * how many there are when the cap hides some.
+     */
+    public function pending(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'kind' => ['required', 'in:prepare,returns'],
+        ]);
+
+        $statuses = $data['kind'] === 'prepare'
+            ? [OrderDeliveryStatus::AWAITING_PICKUP]
+            : [OrderDeliveryStatus::RETURNED_IN_TRANSIT, OrderDeliveryStatus::REFUSED];
+
+        $query = $this->applyFulfilmentStoreScope(Order::where('business_id', $request->user()->business_id), $request->user())
+            ->whereIn('delivery_status', $statuses);
+
+        $total = (clone $query)->count();
+
+        $orders = $query
+            ->with(['store:id,name', 'deliveryAccount.courier', 'deliveryGuy:id,name', 'items.product', 'items.variant'])
+            ->orderBy('shipped_at')
+            ->orderBy('id')
+            ->limit(self::PENDING_LIMIT)
+            ->get();
+
+        return response()->json([
+            'total' => $total,
+            'orders' => $orders->map(fn (Order $order) => [
+                'order' => $this->orderPayload($order),
+                'action' => $this->resolveAction($order->delivery_status)?->value,
+            ])->values(),
         ]);
     }
 

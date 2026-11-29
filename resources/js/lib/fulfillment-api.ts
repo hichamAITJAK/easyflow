@@ -111,6 +111,12 @@ export async function request<T>(
 export const fulfillmentApi = {
     summary: () => request<FulfillmentSummary>('/fulfillment/summary'),
 
+    /** The parcels behind a counter: waiting to be prepared, or returns to receive. */
+    pending: (kind: 'prepare' | 'returns') =>
+        request<{ total: number; orders: FulfillmentScanResult[] }>(
+            `/fulfillment/pending?kind=${kind}`,
+        ),
+
     /** Read-only preview. Never mutates — see FulfillmentController::scan(). */
     scan: (qrValue: string) =>
         request<FulfillmentScanResult>('/fulfillment/scan', {

@@ -138,3 +138,60 @@ test('undoing a scan over the web route reverts the parcel', function () {
 
     expect($order->fresh()->delivery_status)->toBe(OrderDeliveryStatus::AWAITING_PICKUP);
 });
+
+test('the waiting list holds the parcels behind each counter, oldest first, with their action', function () {
+    $user = makeBusinessUser(['role' => UserRole::FULFILMENT_AGENT]);
+
+    $newer = makeOrder($user->business_id, [
+        'delivery_status' => OrderDeliveryStatus::AWAITING_PICKUP,
+        'courier_tracking_number' => 'PREP-NEW',
+        'shipped_at' => now()->subHour(),
+    ]);
+    $older = makeOrder($user->business_id, [
+        'delivery_status' => OrderDeliveryStatus::AWAITING_PICKUP,
+        'courier_tracking_number' => 'PREP-OLD',
+        'shipped_at' => now()->subDay(),
+    ]);
+    $returned = makeOrder($user->business_id, [
+        'delivery_status' => OrderDeliveryStatus::RETURNED_IN_TRANSIT,
+        'courier_tracking_number' => 'RET-1',
+    ]);
+    $refused = makeOrder($user->business_id, [
+        'delivery_status' => OrderDeliveryStatus::REFUSED,
+        'courier_tracking_number' => 'RET-2',
+    ]);
+    // Already handled, or still on its way: on neither list.
+    makeOrder($user->business_id, ['delivery_status' => OrderDeliveryStatus::READY_FOR_PICKUP, 'courier_tracking_number' => 'DONE']);
+    makeOrder($user->business_id, ['delivery_status' => OrderDeliveryStatus::IN_TRANSIT, 'courier_tracking_number' => 'MOVING']);
+    // Another business's parcel never shows.
+    makeOrder(makeBusinessUser()->business_id, ['delivery_status' => OrderDeliveryStatus::AWAITING_PICKUP, 'courier_tracking_number' => 'OTHER']);
+
+    $prepare = $this->actingAs($user)->getJson(route('fulfillment.pending', ['kind' => 'prepare']))->assertOk();
+
+    expect($prepare->json('total'))->toBe(2)
+        ->and(array_column(array_column($prepare->json('orders'), 'order'), 'id'))->toBe([$older->id, $newer->id])
+        ->and($prepare->json('orders.0.action'))->toBe('ready_for_pickup')
+        ->and($prepare->json('orders.0.order.courier_tracking_number'))->toBe('PREP-OLD');
+
+    $returns = $this->actingAs($user)->getJson(route('fulfillment.pending', ['kind' => 'returns']))->assertOk();
+
+    expect($returns->json('total'))->toBe(2)
+        ->and(array_column(array_column($returns->json('orders'), 'order'), 'id'))->toEqualCanonicalizing([$returned->id, $refused->id])
+        ->and($returns->json('orders.0.action'))->toBe('return_received');
+
+    // The list and the counter are the same count.
+    $summary = $this->actingAs($user)->getJson(route('fulfillment.summary'))->json();
+
+    expect($summary['ready_to_prepare'])->toBe(2)->and($summary['returns_pending'])->toBe(2);
+});
+
+test('the waiting list needs a known kind and is closed to confirmation agents', function () {
+    $user = makeBusinessUser(['role' => UserRole::FULFILMENT_AGENT]);
+
+    $this->actingAs($user)->getJson(route('fulfillment.pending'))->assertStatus(422);
+    $this->actingAs($user)->getJson(route('fulfillment.pending', ['kind' => 'everything']))->assertStatus(422);
+
+    $this->actingAs(makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT]))
+        ->getJson(route('fulfillment.pending', ['kind' => 'prepare']))
+        ->assertForbidden();
+});

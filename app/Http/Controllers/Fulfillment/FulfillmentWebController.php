@@ -46,6 +46,11 @@ class FulfillmentWebController extends Controller
         return $this->fulfillment->summary($request);
     }
 
+    public function pending(Request $request): JsonResponse
+    {
+        return $this->fulfillment->pending($request);
+    }
+
     public function scan(Request $request): JsonResponse
     {
         return $this->fulfillment->scan($request);

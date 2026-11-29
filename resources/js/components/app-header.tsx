@@ -85,9 +85,11 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
                         <Breadcrumbs breadcrumbs={breadcrumbs} />
                     </div>
 
+                    {/* Hidden on phones: the bar is too narrow there, and the
+                        agent knows their own role. */}
                     {chip && (
                         <span
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${chip.className}`}
+                            className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold sm:inline-flex ${chip.className}`}
                         >
                             <chip.icon className="size-3.5" />
                             {t(chip.label)}

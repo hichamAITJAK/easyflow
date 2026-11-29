@@ -1,11 +1,13 @@
 import { Head } from '@inertiajs/react';
-import { Package, ScanLine, Undo2 } from 'lucide-react';
+import { ListChecks, Package, ScanLine, Undo2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ActivityList } from '@/components/fulfillment/activity-list';
 import { ParcelCard } from '@/components/fulfillment/parcel-card';
 import { ScannerView } from '@/components/fulfillment/scanner-view';
+import { WaitingList } from '@/components/fulfillment/waiting-list';
+import type { WaitingKind } from '@/components/fulfillment/waiting-list';
 import { PILL_TABS_LIST, PILL_TABS_TRIGGER } from '@/components/pill-tabs';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useScrollToResult } from '@/hooks/use-scroll-to-result';
@@ -20,14 +22,6 @@ import type {
     FulfillmentStockChange,
     FulfillmentSummary,
 } from '@/types/fulfillment';
-
-/** A counter tile narrows the Today log to the scans of its kind. */
-type TileFilter = 'prepare' | 'returns';
-
-const TILE_STATUS: Record<TileFilter, string> = {
-    prepare: 'ready_for_pickup',
-    returns: 'return_received',
-};
 
 /**
  * One line per product whose stock moved, e.g. "Serum · Black: 12 → 10 (−2)".
@@ -87,7 +81,14 @@ export default function FulfillmentIndex({
     const [events, setEvents] = useState<FulfillmentActivityEvent[]>([]);
     const [activityLoading, setActivityLoading] = useState(false);
     const [undoingId, setUndoingId] = useState<number | null>(null);
-    const [filter, setFilter] = useState<TileFilter | null>(null);
+    // The Waiting tab: the parcels behind whichever counter was tapped.
+    const [waitingKind, setWaitingKind] = useState<WaitingKind>('prepare');
+    const [waiting, setWaiting] = useState<{
+        kind: WaitingKind;
+        parcels: FulfillmentScanResult[];
+        total: number;
+    } | null>(null);
+    const [waitingLoading, setWaitingLoading] = useState(false);
 
     // Guards against a second scan landing while the first is still in
     // flight — a bench scanner can fire twice on one pass of the label.
@@ -102,6 +103,19 @@ export default function FulfillmentIndex({
         } catch {
             // The counters are context, not the task. A failed refresh must
             // never interrupt scanning with an error the agent cannot act on.
+        }
+    }, []);
+
+    const loadWaiting = useCallback(async (kind: WaitingKind) => {
+        setWaitingLoading(true);
+
+        try {
+            const { orders, total } = await fulfillmentApi.pending(kind);
+            setWaiting({ kind, parcels: orders, total });
+        } catch (error) {
+            toast.error(errorMessage(error));
+        } finally {
+            setWaitingLoading(false);
         }
     }, []);
 
@@ -165,6 +179,8 @@ export default function FulfillmentIndex({
             // gets scanned twice.
             setResult(null);
             void refreshSummary();
+            // The list loaded earlier still holds the parcel just handled.
+            setWaiting(null);
         } catch (error) {
             buzz('error');
             toast.error(errorMessage(error));
@@ -199,30 +215,37 @@ export default function FulfillmentIndex({
     // opening the log is a user action, and reacting to the resulting state
     // instead would fetch again on every unrelated re-render of this page.
     const handleTabChange = useCallback(
-        (next: string) => {
+        (next: string, kind: WaitingKind = waitingKind) => {
             setTab(next);
 
             if (next === 'activity') {
                 void loadActivity();
+            } else if (next === 'waiting') {
+                void loadWaiting(kind);
             }
         },
-        [loadActivity],
+        [loadActivity, loadWaiting, waitingKind],
     );
 
-    // A tile toggles its filter and opens the log it filters; tapping the
-    // active tile again clears it.
-    const handleTile = (kind: TileFilter) => {
-        const next = filter === kind ? null : kind;
-        setFilter(next);
+    // A counter opens the list of what it counts. Tapping the one already
+    // open goes back to the scanner.
+    const handleTile = (kind: WaitingKind) => {
+        if (tab === 'waiting' && waitingKind === kind) {
+            handleTabChange('scan');
 
-        if (next && tab !== 'activity') {
-            handleTabChange('activity');
+            return;
         }
+
+        setWaitingKind(kind);
+        handleTabChange('waiting', kind);
     };
 
-    const visibleEvents = filter
-        ? events.filter((event) => event.to_status === TILE_STATUS[filter])
-        : events;
+    // A parcel picked from the list opens exactly as a scan would.
+    const openParcel = (parcel: FulfillmentScanResult) => {
+        setResult(parcel);
+        setTab('scan');
+        revealResult();
+    };
 
     return (
         <>
@@ -236,7 +259,7 @@ export default function FulfillmentIndex({
                         value={summary.ready_to_prepare}
                         color="#EFA22C"
                         text="#A87110"
-                        active={filter === 'prepare'}
+                        active={tab === 'waiting' && waitingKind === 'prepare'}
                         onClick={() => handleTile('prepare')}
                     />
                     <Tile
@@ -245,7 +268,7 @@ export default function FulfillmentIndex({
                         value={summary.returns_pending}
                         color="#D92D20"
                         text="#B3281D"
-                        active={filter === 'returns'}
+                        active={tab === 'waiting' && waitingKind === 'returns'}
                         onClick={() => handleTile('returns')}
                     />
                 </div>
@@ -258,7 +281,7 @@ export default function FulfillmentIndex({
                     <TabsList
                         className={cn(
                             PILL_TABS_LIST,
-                            'mt-5 grid w-full max-w-none grid-cols-2 border border-border bg-muted/40',
+                            'mt-5 grid w-full max-w-none grid-cols-3 border border-border bg-muted/40',
                         )}
                     >
                         <TabsTrigger
@@ -267,6 +290,13 @@ export default function FulfillmentIndex({
                         >
                             <ScanLine className="size-4" />
                             {t('Scan')}
+                        </TabsTrigger>
+                        <TabsTrigger
+                            value="waiting"
+                            className={cn(PILL_TABS_TRIGGER, 'h-9 py-0')}
+                        >
+                            <ListChecks className="size-4" />
+                            {t('Waiting')}
                         </TabsTrigger>
                         <TabsTrigger
                             value="activity"
@@ -300,23 +330,32 @@ export default function FulfillmentIndex({
                         )}
                     </TabsContent>
 
+                    <TabsContent value="waiting">
+                        <p className="mt-4 text-xs text-muted-foreground">
+                            {waitingKind === 'prepare'
+                                ? t(
+                                      'Parcels waiting to be prepared, oldest first.',
+                                  )
+                                : t(
+                                      'Returns waiting to be received, oldest first.',
+                                  )}
+                        </p>
+                        <WaitingList
+                            kind={waitingKind}
+                            parcels={
+                                waiting?.kind === waitingKind
+                                    ? waiting.parcels
+                                    : null
+                            }
+                            total={waiting?.total ?? 0}
+                            loading={waitingLoading}
+                            onOpen={openParcel}
+                        />
+                    </TabsContent>
+
                     <TabsContent value="activity">
-                        {filter && (
-                            <p className="mt-4 text-xs text-muted-foreground">
-                                {filter === 'prepare'
-                                    ? t('Showing parcels scanned out.')
-                                    : t('Showing returns received.')}{' '}
-                                <button
-                                    type="button"
-                                    className="font-medium text-foreground underline-offset-4 hover:underline"
-                                    onClick={() => setFilter(null)}
-                                >
-                                    {t('Show all')}
-                                </button>
-                            </p>
-                        )}
                         <ActivityList
-                            events={visibleEvents}
+                            events={events}
                             loading={activityLoading}
                             onUndo={handleUndo}
                             undoingId={undoingId}

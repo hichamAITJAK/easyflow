@@ -197,6 +197,7 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
     Route::prefix('fulfillment')->name('fulfillment.')->middleware('can:handle-fulfilment')->group(function () {
         Route::get('/', [FulfillmentWebController::class, 'index'])->name('index');
         Route::get('/summary', [FulfillmentWebController::class, 'summary'])->name('summary');
+        Route::get('/pending', [FulfillmentWebController::class, 'pending'])->name('pending');
         Route::post('/scan', [FulfillmentWebController::class, 'scan'])->name('scan');
         Route::post('/confirm', [FulfillmentWebController::class, 'confirm'])->name('confirm');
         Route::get('/activity', [FulfillmentWebController::class, 'activity'])->name('activity');
