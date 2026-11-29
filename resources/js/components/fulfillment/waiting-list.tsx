@@ -1,4 +1,4 @@
-import { ChevronRight, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,23 +12,21 @@ export type WaitingKind = 'prepare' | 'returns';
  * prepared, or the returns still to receive. Oldest first, as the server
  * sends them.
  *
- * Tapping a parcel opens it exactly as a scan would, with its one button.
- * That is the way through when a label is torn or will not read; the scan
- * stays the normal way to work.
+ * Read-only on purpose: the list tells the agent what to go and find, and
+ * each parcel is still handled by scanning its own label. A tap here
+ * would let the wrong parcel be marked without anyone having held it.
  */
 export function WaitingList({
     kind,
     parcels,
     total,
     loading,
-    onOpen,
 }: {
     kind: WaitingKind;
     /** Null until the first load answers. */
     parcels: FulfillmentScanResult[] | null;
     total: number;
     loading: boolean;
-    onOpen: (parcel: FulfillmentScanResult) => void;
 }) {
     const { t } = useTranslation();
     const [search, setSearch] = useState('');
@@ -93,8 +91,7 @@ export function WaitingList({
                     </p>
                 ) : (
                     <ul>
-                        {visible.map((parcel) => {
-                            const { order } = parcel;
+                        {visible.map(({ order }) => {
                             const details = [
                                 order.customer_name,
                                 order.customer_city,
@@ -112,12 +109,8 @@ export function WaitingList({
                                     key={order.id}
                                     className="border-b border-border last:border-0"
                                 >
-                                    <button
-                                        type="button"
-                                        onClick={() => onOpen(parcel)}
-                                        className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
-                                    >
-                                        <span className="min-w-0 flex-1">
+                                    <div className="p-4">
+                                        <span className="block min-w-0">
                                             <span className="flex min-w-0 items-baseline gap-2">
                                                 <span className="truncate font-mono text-sm font-semibold">
                                                     {order.courier_tracking_number ??
@@ -142,8 +135,7 @@ export function WaitingList({
                                                 </span>
                                             )}
                                         </span>
-                                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                                    </button>
+                                    </div>
                                 </li>
                             );
                         })}

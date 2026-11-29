@@ -240,13 +240,6 @@ export default function FulfillmentIndex({
         handleTabChange('waiting', kind);
     };
 
-    // A parcel picked from the list opens exactly as a scan would.
-    const openParcel = (parcel: FulfillmentScanResult) => {
-        setResult(parcel);
-        setTab('scan');
-        revealResult();
-    };
-
     return (
         <>
             <Head title={t('Fulfilment')} />
@@ -349,7 +342,6 @@ export default function FulfillmentIndex({
                             }
                             total={waiting?.total ?? 0}
                             loading={waitingLoading}
-                            onOpen={openParcel}
                         />
                     </TabsContent>
 
