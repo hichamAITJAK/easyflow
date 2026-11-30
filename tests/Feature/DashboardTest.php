@@ -598,10 +598,9 @@ test('an agent-specific delivery target overrides the business-wide default', fu
 test('stat tile shares each divide by their own denominator', function () {
     $agent = makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT]);
 
-    // 100 assigned, 80 confirmed, 20 cancelled, but only 50 ever reached a
-    // courier and 40 of those landed. Delivered must read 80% (40/50, what
-    // shipped) and not 40% (40/100, everything assigned) — the agent is
-    // not accountable for parcels that were never shipped.
+    // 100 assigned, 80 confirmed, 20 cancelled, 40 delivered. Delivered
+    // must read 50% (40/80, of what the agent confirmed) — the same base
+    // as the admin dashboard — and not 40% (40/100, everything assigned).
     makeOrdersFor([
         'business_id' => $agent->business_id,
         'agent_id' => $agent->id,
@@ -617,7 +616,7 @@ test('stat tile shares each divide by their own denominator', function () {
 
     $this->get(route('dashboard'))->assertInertia(fn ($page) => $page
         ->where('tileRates.confirmed', 80)
-        ->where('tileRates.delivered', 80)
+        ->where('tileRates.delivered', 50)
         ->where('tileRates.cancelled', 20)
         ->etc()
     );

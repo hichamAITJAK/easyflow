@@ -1124,7 +1124,7 @@ class DashboardController extends Controller
             return [
                 'orders' => $orders,
                 'confirmationRate' => $orders > 0 ? round(($confirmed / $orders) * 100, 1) : 0,
-                'deliveryRate' => $submitted > 0 ? round(($delivered / $submitted) * 100, 1) : 0,
+                'deliveryRate' => $confirmed > 0 ? round(($delivered / $confirmed) * 100, 1) : 0,
                 // The counts behind each rate, so the table can show
                 // "64% (32 / 50)" rather than a bare percentage.
                 'confirmed' => $confirmed,
@@ -1282,29 +1282,25 @@ class DashboardController extends Controller
         // Window totals from summed counts, never an average of the stored
         // per-day rates: a day with 2 parcels would otherwise weigh the
         // same as a day with 200, so the headline would disagree with the
-        // agent's real rate. Null when nothing shipped, which reads as
+        // agent's real rate. Null when nothing is confirmed, which reads as
         // "--" rather than a demoralising 0%.
-        $submitted = (int) $rows->sum('submitted_to_courier_count');
         $confirmationTotal = $totals['assigned'] > 0
             ? round(($totals['confirmed'] / $totals['assigned']) * 100, 1)
             : null;
-        $deliveryTotal = $submitted > 0
-            ? round(($totals['delivered'] / $submitted) * 100, 1)
+        $deliveryTotal = $totals['confirmed'] > 0
+            ? round(($totals['delivered'] / $totals['confirmed']) * 100, 1)
             : null;
 
-        // Per-tile shares, each against the denominator that makes the
-        // number mean something. Delivered divides by what actually
-        // reached a courier, not by everything assigned: an agent is not
-        // accountable for parcels that were never shipped, and dividing
-        // by assigned would quietly understate every agent. Cancelled and
-        // confirmed both divide by assigned, since together with the
-        // still-pending remainder that is what an agent was handed.
+        // Per-tile shares. Delivered divides by the confirmed orders, the
+        // same base as the admin dashboard and as the returned rate, so
+        // delivered + returned + still on the road add up to 100%.
+        // Confirmed and cancelled divide by what the agent was handed.
         $tileRates = [
             'confirmed' => $totals['assigned'] > 0
                 ? (int) round(($totals['confirmed'] / $totals['assigned']) * 100)
                 : null,
-            'delivered' => $submitted > 0
-                ? (int) round(($totals['delivered'] / $submitted) * 100)
+            'delivered' => $totals['confirmed'] > 0
+                ? (int) round(($totals['delivered'] / $totals['confirmed']) * 100)
                 : null,
             'cancelled' => $totals['assigned'] > 0
                 ? (int) round(($totals['cancelled'] / $totals['assigned']) * 100)

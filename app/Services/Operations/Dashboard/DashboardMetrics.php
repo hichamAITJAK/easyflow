@@ -274,11 +274,10 @@ class DashboardMetrics
             ? round(($row['confirmed_count'] / $row['orders_count']) * 100, 2)
             : null;
 
-        $row['delivery_success_rate'] = $row['submitted_to_courier_count'] > 0
-            ? round(($row['delivered_count'] / $row['submitted_to_courier_count']) * 100, 2)
+        $row['delivery_success_rate'] = $row['confirmed_count'] > 0
+            ? round(($row['delivered_count'] / $row['confirmed_count']) * 100, 2)
             : null;
 
-        
         return $row;
     }
 }
