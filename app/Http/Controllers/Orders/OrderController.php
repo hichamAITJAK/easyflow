@@ -19,6 +19,7 @@ use App\Http\Requests\StoreOrderRequest;
 use App\Http\Requests\UpdateOrderDetailsRequest;
 use App\Http\Requests\UpdateOrderRequest;
 use App\Http\Requests\UpdateOrderStatusRequest;
+use App\Models\DeleveryCourrierCity;
 use App\Models\DeliveryAccount;
 use App\Models\Order;
 use App\Models\Product;
@@ -27,7 +28,9 @@ use App\Models\ProductVariant;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\Connectivity\Onessta\OnesstaClient;
+use App\Services\Operations\Couriers\CourierTariffService;
 use App\Services\Operations\Customers\CustomerService;
+use App\Services\Operations\Dashboard\DashboardMetrics;
 use App\Services\Operations\Orders\OrderService;
 use App\Services\PostHogService;
 use Illuminate\Http\Client\ConnectionException;
@@ -35,6 +38,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -196,7 +200,10 @@ class OrderController extends Controller
             'deliveryAccount.courier',
             'statusEvents' => fn ($query) => $query->with('changedByUser:id,name')->latest('created_at'),
             'courierTrackingEvents',
-        ])->makeVisible(['customer_name', 'customer_phone', 'customer_address']);
+        ])->makeVisible(['customer_name', 'customer_phone', 'customer_phone_secondary', 'customer_address']);
+
+        $order->setAttribute('call_attempts', $this->callAttempts($order));
+        $order->setAttribute('customer_history', $this->customerHistory($order));
 
         // A duplicate lists the other orders from its phone, whoever holds
         // them: the agent on the call sees what this customer already
@@ -320,7 +327,8 @@ class OrderController extends Controller
         $order->update($data);
 
         return response()->json(['order' => $order->only([
-            'id', 'notes', 'parcel_note', 'parcel_nature', 'parcel_open', 'parcel_fragile', 'parcel_replace', 'updated_at',
+            'id', 'notes', 'customer_address', 'customer_city', 'customer_phone_secondary', 'preferred_delivery_time',
+            'parcel_note', 'parcel_nature', 'parcel_open', 'parcel_fragile', 'parcel_replace', 'updated_at',
         ])]);
     }
 
@@ -346,6 +354,14 @@ class OrderController extends Controller
             abort(422, $e->getMessage());
         }
 
+        // The callback time lives only while the order waits for that call.
+        $awaitsCall = in_array($newStatus, [OrderConfirmationStatus::CALLBACK, OrderConfirmationStatus::CONFIRMED_FOLLOWUP], true);
+        $callbackAt = $awaitsCall ? ($data['callback_at'] ?? null) : null;
+
+        if ($awaitsCall || $order->callback_at !== null) {
+            $order->update(['callback_at' => $callbackAt]);
+        }
+
         // PostHog: Track order status update
         $this->posthog->capture((string) $user->id, 'order_status_updated', [
             'new_status' => $newStatus->value,
@@ -364,7 +380,7 @@ class OrderController extends Controller
      * choice, registers the parcel with the courier's API, and transitions
      * the order to submitted_to_courier.
      */
-    public function createShipment(CreateShipmentRequest $request, Order $order): RedirectResponse
+    public function createShipment(CreateShipmentRequest $request, Order $order): RedirectResponse|JsonResponse
     {
         $user = $request->user();
 
@@ -390,7 +406,16 @@ class OrderController extends Controller
             ]);
         } catch (InvalidArgumentException $e) {
             abort(422, $e->getMessage());
-        } catch (RequestException) {
+        } catch (RequestException $e) {
+            // The popup keeps the form open and shows the courier's own
+            // reason, so the user can fix the parcel and retry.
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => __('The courier rejected the shipment.'),
+                    'reason' => $this->courierReason($e),
+                ], 422);
+            }
+
             Inertia::flash('toast', ['type' => 'error', 'message' => __('The courier rejected the shipment. Please try again or contact support.')]);
 
             return back(fallback: route('orders.index'));
@@ -404,9 +429,109 @@ class OrderController extends Controller
             'business_id' => $user->business_id,
         ]);
 
+        if ($request->expectsJson()) {
+            $order->refresh();
+
+            return response()->json([
+                'tracking_number' => $order->courier_tracking_number,
+            ]);
+        }
+
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Shipment created.')]);
 
         return back(fallback: route('orders.index'));
+    }
+
+    /**
+     * The courier's own words for a refused parcel, when its answer has
+     * any: couriers name the field differently, so the usual ones are
+     * tried in turn.
+     */
+    private function courierReason(RequestException $e): ?string
+    {
+        $body = $e->response->json();
+
+        if (! is_array($body)) {
+            return null;
+        }
+
+        foreach (['message', 'msg', 'error', 'errors'] as $key) {
+            $value = $body[$key] ?? null;
+
+            if (is_array($value)) {
+                $value = collect($value)->flatten()->filter(fn ($line) => is_string($line))->implode(' ');
+            }
+
+            if (is_string($value) && trim($value) !== '') {
+                return Str::limit(trim(strip_tags($value)), 200);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * How many times this customer was rung without an answer, and the
+     * last try, read from the order's own status history.
+     *
+     * @return array{count: int, last_status: string|null, last_at: string|null}
+     */
+    private function callAttempts(Order $order): array
+    {
+        $unreached = array_map(fn (OrderConfirmationStatus $status) => $status->value, [
+            OrderConfirmationStatus::NO_ANSWER,
+            OrderConfirmationStatus::BUSY,
+            OrderConfirmationStatus::VOICEMAIL,
+            OrderConfirmationStatus::WHATSAPP_SENT,
+        ]);
+
+        // Loaded newest first.
+        $tries = $order->statusEvents->filter(fn ($event) => in_array($event->to_status, $unreached, true))->values();
+
+        return [
+            'count' => $tries->count(),
+            'last_status' => $tries->first()?->to_status,
+            'last_at' => $tries->first()?->created_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * What became of this phone number's other orders in the business:
+     * the agent's best hint of whether the parcel will be accepted.
+     * Counts only, whoever holds those orders.
+     *
+     * @return array{total: int, delivered: int, refused: int, cancelled: int, open: int}|null
+     */
+    private function customerHistory(Order $order): ?array
+    {
+        if ($order->customer_phone_hash === null) {
+            return null;
+        }
+
+        $in = fn (array $cases): string => implode(',', array_map(fn ($case) => "'{$case->value}'", $cases));
+        $delivered = "delivery_status = '".OrderDeliveryStatus::DELIVERED->value."'";
+        $refused = 'delivery_status in ('.$in(DashboardMetrics::RETURNED).')';
+        $cancelled = 'confirmation_status in ('.$in([OrderConfirmationStatus::CANCELLED, OrderConfirmationStatus::FAKE]).')';
+
+        $row = Order::where('business_id', $order->business_id)
+            ->where('customer_phone_hash', $order->customer_phone_hash)
+            ->whereKeyNot($order->id)
+            ->where('is_test', false)
+            ->selectRaw('count(*) as total')
+            ->selectRaw("sum(case when {$delivered} then 1 else 0 end) as delivered")
+            ->selectRaw("sum(case when {$refused} then 1 else 0 end) as refused")
+            ->selectRaw("sum(case when {$cancelled} and delivery_status is null then 1 else 0 end) as cancelled")
+            ->toBase()
+            ->first();
+
+        $total = (int) ($row->total ?? 0);
+        $counts = [
+            'delivered' => (int) ($row->delivered ?? 0),
+            'refused' => (int) ($row->refused ?? 0),
+            'cancelled' => (int) ($row->cancelled ?? 0),
+        ];
+
+        return ['total' => $total, ...$counts, 'open' => max(0, $total - array_sum($counts))];
     }
 
     /**
@@ -457,6 +582,25 @@ class OrderController extends Controller
         abort_unless($deliveryAccount->business_id === $request->user()->business_id, 403);
 
         return response()->json(['cities' => $this->orders->citiesForDeliveryAccount($deliveryAccount)]);
+    }
+
+    /**
+     * What delivering to one city costs on this account, shown in the
+     * shipment popup before sending. Null when no price list says, and
+     * for confirmation agents, who never see costs.
+     */
+    public function priceForDeliveryAccount(Request $request, DeliveryAccount $deliveryAccount, CourierTariffService $tariffs): JsonResponse
+    {
+        abort_unless($deliveryAccount->business_id === $request->user()->business_id, 403);
+
+        $city = DeleveryCourrierCity::where('courrier_id', $deliveryAccount->courier_id)
+            ->find($request->integer('city_id'));
+
+        $price = $city === null || $this->isScopedAgent($request->user())
+            ? null
+            : $tariffs->deliveryPrice($deliveryAccount, $city->name);
+
+        return response()->json(['price' => $price]);
     }
 
     /**

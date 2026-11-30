@@ -225,6 +225,7 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
         Route::post('/sync', [OrderController::class, 'sync'])->name('sync');
         Route::post('/', [OrderController::class, 'store'])->name('store');
         Route::get('/delivery-accounts/{deliveryAccount}/cities', [OrderController::class, 'citiesForDeliveryAccount'])->name('delivery-accounts.cities');
+        Route::get('/delivery-accounts/{deliveryAccount}/price', [OrderController::class, 'priceForDeliveryAccount'])->name('delivery-accounts.price');
         Route::get('/products', [OrderController::class, 'products'])->name('products');
         // Bulk routes come before the /{order} ones: matching follows
         // registration order, so /orders/bulk/status would otherwise hit

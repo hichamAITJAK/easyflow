@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * The small things the order popup lets someone fix in place: the order's
@@ -25,6 +26,10 @@ class UpdateOrderDetailsRequest extends FormRequest
     {
         return [
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'customer_address' => ['sometimes', 'required', 'string', 'max:1000'],
+            'customer_city' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'customer_phone_secondary' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'preferred_delivery_time' => ['sometimes', 'nullable', Rule::in(['morning', 'afternoon', 'evening'])],
             'parcel_note' => ['sometimes', 'nullable', 'string', 'max:255'],
             'parcel_nature' => ['sometimes', 'nullable', 'string', 'max:255'],
             'parcel_open' => ['sometimes', 'boolean'],

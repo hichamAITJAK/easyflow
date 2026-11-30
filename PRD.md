@@ -159,6 +159,15 @@ can edit before confirming; has a one-tap WhatsApp deep link to the
 client's number. Confirming transitions status to `confirmed`, fires
 `OrderConfirmed`, which triggers commission calculation and the delivery
 push (unless `is_test`).
+The screen follows the call: (1) call the customer, with the count of
+calls that reached nobody (read from the status history) and what became
+of the same phone's other orders; (2) a checklist of the points to say,
+and the details taken on the call, saved as the agent leaves each field:
+address, city, a second phone (`customer_phone_secondary`, encrypted) and
+a preferred delivery time (`preferred_delivery_time`); (3) the result,
+one button per outcome. A callback or a follow-up keeps the time to ring
+again in `callback_at`, cleared by the next outcome. Once the order is
+shipped, only its notes stay editable.
 
 **UC-8: No-answer / retry handling**
 Agent marks `no_answer` with a scheduled follow-up (configurable delay).

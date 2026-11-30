@@ -81,10 +81,12 @@ export type OrderItem = {
         name: string;
         thumbnail: string | null;
         public_url: string | null;
+        inventory_quantity?: number | null;
     } | null;
     /** On the full detail (OrderController::show): the chosen options. */
     variant?: {
         id: number;
+        inventory_quantity?: number | null;
         option_values?: {
             id: number;
             value: string;
@@ -139,6 +141,25 @@ export type Order = {
     customer_phone?: string;
     customer_address?: string;
     customer_city: string | null;
+    /** A second number to reach the customer on, taken on the call. */
+    customer_phone_secondary?: string | null;
+    preferred_delivery_time?: 'morning' | 'afternoon' | 'evening' | null;
+    /** When to ring again, while the order waits on a callback or follow-up. */
+    callback_at?: string | null;
+    /** On the full detail: calls that reached nobody, from the status history. */
+    call_attempts?: {
+        count: number;
+        last_status: string | null;
+        last_at: string | null;
+    };
+    /** On the full detail: what became of this phone's other orders. */
+    customer_history?: {
+        total: number;
+        delivered: number;
+        refused: number;
+        cancelled: number;
+        open: number;
+    } | null;
     items?: OrderItem[];
     total_amount: string;
     /** Signed change a confirmation agent made to the items total; null when untouched. */

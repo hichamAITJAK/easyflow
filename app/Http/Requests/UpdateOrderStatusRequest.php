@@ -42,6 +42,8 @@ class UpdateOrderStatusRequest extends FormRequest
                 Rule::excludeIf(! $isCancelling),
                 Rule::enum(OrderCancelReason::class),
             ],
+            // When to ring again: kept only with a callback or a follow-up.
+            'callback_at' => ['sometimes', 'nullable', 'date'],
             'cancellation_note' => [
                 Rule::requiredIf(fn () => $isCancelling && $this->input('cancellation_reason_code') === OrderCancelReason::OTHER->value),
                 'nullable',

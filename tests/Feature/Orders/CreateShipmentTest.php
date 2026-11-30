@@ -513,3 +513,57 @@ test('any OzonExpress RESULT value other than SUCCESS is treated as a failure', 
     $response->assertInertiaFlash('toast.type', 'error');
     expect($order->fresh()->confirmation_status)->toBe(OrderConfirmationStatus::CONFIRMED);
 });
+
+test('the shipment popup gets the tracking number back as JSON', function () {
+    fakeSenditParcelCreation(code: 'SEND-777', fee: 22.0);
+
+    $admin = makeBusinessUser();
+    $account = makeDeliveryAccount($admin->business_id);
+    $city = makeCourierCity($account->courier_id);
+    $order = makeOrder($admin->business_id, ['confirmation_status' => 'confirmed']);
+
+    $this->actingAs($admin)->postJson(route('orders.shipment', $order), [
+        'delivery_account_id' => $account->id,
+        'city_id' => $city->id,
+        'customer_name' => 'Jane Doe',
+        'customer_phone' => '+212600000000',
+        'customer_address' => '123 Main St',
+        'total_amount' => 100,
+    ])->assertOk()->assertJsonPath('tracking_number', 'SEND-777');
+
+    expect($order->fresh()->confirmation_status)->toBe(OrderConfirmationStatus::SUBMITTED_TO_COURIER);
+});
+
+test('the shipment popup gets the courier\'s own reason when the parcel is refused', function () {
+    Http::fake([
+        'app.sendit.ma/api/v1/deliveries' => Http::response(['message' => 'Invalid district'], 422),
+    ]);
+
+    $admin = makeBusinessUser();
+    $account = makeDeliveryAccount($admin->business_id);
+    $city = makeCourierCity($account->courier_id);
+    $order = makeOrder($admin->business_id, ['confirmation_status' => 'confirmed']);
+
+    $this->actingAs($admin)->postJson(route('orders.shipment', $order), [
+        'delivery_account_id' => $account->id,
+        'city_id' => $city->id,
+        'customer_name' => 'Jane Doe',
+        'customer_phone' => '+212600000000',
+        'customer_address' => '123 Main St',
+        'total_amount' => 100,
+    ])->assertUnprocessable()->assertJsonPath('reason', 'Invalid district');
+
+    expect($order->fresh()->confirmation_status)->toBe(OrderConfirmationStatus::CONFIRMED);
+});
+
+test('the delivery price of a city is shown to admins and hidden from confirmation agents', function () {
+    $admin = makeBusinessUser();
+    $agent = makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT, 'business_id' => $admin->business_id]);
+    $account = makeDeliveryAccount($admin->business_id, ['tariff' => ['max_delivery' => 35]]);
+    $city = makeCourierCity($account->courier_id);
+
+    $url = route('orders.delivery-accounts.price', ['deliveryAccount' => $account, 'city_id' => $city->id]);
+
+    $this->actingAs($admin)->getJson($url)->assertOk()->assertJsonPath('price', 35);
+    $this->actingAs($agent)->getJson($url)->assertOk()->assertJsonPath('price', null);
+});
