@@ -7,6 +7,7 @@ import {
     Clock,
     Copy,
     Loader2,
+    MessageCircleHeart,
     MoreHorizontal,
     Pencil,
     Phone,
@@ -170,6 +171,8 @@ type PaneProps = {
     onEdit?: (order: Order) => void;
     /** Lists every order from this phone. */
     onShowSamePhone?: (order: Order) => void;
+    /** Save what the customer sent about a product of this order. */
+    onAddReview?: (order: Order) => void;
 };
 
 /**
@@ -233,6 +236,7 @@ function PaneBody({
     onCreateShipment,
     onEdit,
     onShowSamePhone,
+    onAddReview,
 }: Omit<PaneProps, 'order' | 'loading' | 'error' | 'onRetry'> & {
     order: Order;
 }) {
@@ -584,6 +588,15 @@ function PaneBody({
                                 {t('Copy phone number')}
                             </DropdownMenuItem>
                         )}
+                        {onAddReview &&
+                            items.some((item) => item.product_id !== null) && (
+                                <DropdownMenuItem
+                                    onSelect={() => onAddReview(order)}
+                                >
+                                    <MessageCircleHeart />
+                                    {t('Add review')}
+                                </DropdownMenuItem>
+                            )}
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                             variant="destructive"

@@ -20,7 +20,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTableFilters } from '@/hooks/use-table-filters';
 import { useTranslation } from '@/hooks/use-translation';
+import ManagerLayout from '@/layouts/manager/layout';
 import SuperAdminLayout from '@/layouts/super-admin/layout';
+import { dashboard as managerDashboard } from '@/routes/manager';
 import { dashboard } from '@/routes/super-admin';
 import type { PageProps } from '@/types';
 
@@ -85,6 +87,8 @@ type FilterValues = Pick<
 };
 
 type Props = {
+    /** 'manager' when an account manager reads it for his own businesses. */
+    scope?: 'manager';
     filters: FilterValues & {
         businesses: { id: number; name: string }[];
         rangeLabel: string;
@@ -973,16 +977,22 @@ export default function SuperAdminDashboard(props: Props) {
     const { auth } = usePage<PageProps>().props;
     const firstName = auth.user?.name?.split(' ')[0] ?? '';
 
+    // The same page serves an account manager, on his own address and
+    // in his own shell.
+    const pageUrl =
+        props.scope === 'manager' ? managerDashboard().url : dashboard().url;
+    const Layout = props.scope === 'manager' ? ManagerLayout : SuperAdminLayout;
+
     const { businesses, rangeLabel, ...filters } = props.filters;
     const { draft, updateFilters, resetFilters, hasActiveFilters } =
-        useTableFilters<FilterValues>(dashboard().url, filters, FILTER_KEYS);
+        useTableFilters<FilterValues>(pageUrl, filters, FILTER_KEYS);
 
     // The skeleton flashes while the server recomputes a new selection, so
     // the old numbers never sit under the new filter.
     const [loading, setLoading] = useState(false);
     useEffect(() => {
         const offStart = router.on('start', (event) => {
-            if (event.detail.visit.url.pathname === dashboard().url) {
+            if (event.detail.visit.url.pathname === pageUrl) {
                 setLoading(true);
             }
         });
@@ -992,10 +1002,10 @@ export default function SuperAdminDashboard(props: Props) {
             offStart();
             offFinish();
         };
-    }, []);
+    }, [pageUrl]);
 
     return (
-        <SuperAdminLayout fullWidth>
+        <Layout fullWidth>
             <Head title={t('Dashboard')} />
 
             <div className="flex flex-wrap items-end justify-between gap-6 pb-6">
@@ -1063,6 +1073,6 @@ export default function SuperAdminDashboard(props: Props) {
                     <TeamCard team={props.team} />
                 </div>
             )}
-        </SuperAdminLayout>
+        </Layout>
     );
 }

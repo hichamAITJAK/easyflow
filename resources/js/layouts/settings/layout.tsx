@@ -6,6 +6,7 @@ import { Separator } from '@/components/ui/separator';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useTranslation } from '@/hooks/use-translation';
 import AppLayout from '@/layouts/app-layout';
+import ManagerLayout from '@/layouts/manager/layout';
 import SuperAdminLayout from '@/layouts/super-admin/layout';
 import { cn, toUrl } from '@/lib/utils';
 import { edit as editAppearance } from '@/routes/appearance';
@@ -57,7 +58,15 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
     // Settings is shared by both surfaces, so the shell follows the user
     // rather than the route: a super admin keeps the platform sidebar
     // instead of being dropped into a tenant workspace they don't belong to.
-    const Shell = isSuperAdmin ? SuperAdminLayout : AppLayout;
+    // An account manager's settings are his own, not a business's: they
+    // open in his shell whether or not he has a business open.
+    const isManager = auth.user?.role === 'account_manager';
+    const ownShell = isSuperAdmin || isManager;
+    const Shell = isSuperAdmin
+        ? SuperAdminLayout
+        : isManager
+          ? ManagerLayout
+          : AppLayout;
 
     const isAdmin =
         auth.user?.role === 'admin' || auth.user?.role === 'super_admin';
@@ -69,7 +78,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
     return (
         <Shell>
             {/* SuperAdminLayout already pads its <main>; AppLayout does not. */}
-            <div className={cn(!isSuperAdmin && 'px-4 py-6')}>
+            <div className={cn(!ownShell && 'px-4 py-6')}>
                 <Heading
                     title={t('Settings')}
                     description={t('Manage your profile and account settings')}
@@ -107,7 +116,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                     <Separator className="my-6 lg:hidden" />
 
                     <div className="flex-1">
-                        <section className="max-w-5xl space-y-12 mx-auto">
+                        <section className="mx-auto max-w-5xl space-y-12">
                             {children}
                         </section>
                     </div>

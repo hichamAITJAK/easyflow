@@ -198,9 +198,18 @@ class OrderController extends Controller
             // Option values name the variant on each line (Color: Black…).
             'items.variant.optionValues.option',
             'deliveryAccount.courier',
-            'statusEvents' => fn ($query) => $query->with('changedByUser:id,name')->latest('created_at'),
+            'statusEvents' => fn ($query) => $query->with('changedByUser:id,name,role')->latest('created_at'),
             'courierTrackingEvents',
         ])->makeVisible(['customer_name', 'customer_phone', 'customer_phone_secondary', 'customer_address']);
+
+        // A change made by the platform's account manager says so beside
+        // his name, so the business's team knows who that person is. Set on
+        // the loaded copy only: nothing is saved.
+        foreach ($order->statusEvents as $event) {
+            if ($event->changedByUser?->role === UserRole::ACCOUNT_MANAGER) {
+                $event->changedByUser->setAttribute('name', $event->changedByUser->name.' ('.__('Account manager').')');
+            }
+        }
 
         $order->setAttribute('call_attempts', $this->callAttempts($order));
         $order->setAttribute('customer_history', $this->customerHistory($order));

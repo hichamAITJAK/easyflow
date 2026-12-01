@@ -14,9 +14,14 @@ const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 // the unwrapped router.
 installMethodSpoofing();
 
-if (import.meta.env.VITE_POSTHOG_KEY && import.meta.env.VITE_POSTHOG_DISABLED === "false") {
+if (
+    import.meta.env.VITE_POSTHOG_KEY &&
+    import.meta.env.VITE_POSTHOG_DISABLED === 'false'
+) {
     posthog.init(import.meta.env.VITE_POSTHOG_KEY as string, {
-        api_host: import.meta.env.VITE_POSTHOG_HOST as string || 'https://us.i.posthog.com',
+        api_host:
+            (import.meta.env.VITE_POSTHOG_HOST as string) ||
+            'https://us.i.posthog.com',
         defaults: '2026-05-30',
     });
 }
@@ -36,6 +41,9 @@ createInertiaApp({
             case name.startsWith('settings/'):
                 return SettingsLayout;
             case name.startsWith('super-admin/'):
+                return null;
+            // An account manager's own pages bring their shell too.
+            case name.startsWith('manager/'):
                 return null;
             default:
                 return AppLayout;

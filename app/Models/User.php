@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Services\Operations\Messages\TeamChat;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -40,7 +42,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['business_id', 'name', 'email', 'google_id', 'phone', 'password', 'role', 'delivery_city', 'status', 'locale', 'avatar', 'last_login_at'])]
+#[Fillable(['business_id', 'active_business_id', 'name', 'email', 'google_id', 'phone', 'password', 'role', 'delivery_city', 'status', 'locale', 'avatar', 'last_login_at'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -82,12 +84,66 @@ class User extends Authenticatable implements PasskeyUser
             if ($user->role === UserRole::SUPER_ADMIN) {
                 $user->business_id = null;
             }
+
+            // An account manager belongs to no business either: the one
+            // he has open is active_business_id (see businessId()).
+            if ($user->role === UserRole::ACCOUNT_MANAGER) {
+                $user->attributes['business_id'] = null;
+            } else {
+                $user->attributes['active_business_id'] = null;
+            }
+        });
+
+        // A deleted person's conversations go with them, photos included.
+        static::deleting(function (User $user): void {
+            app(TeamChat::class)->forget($user);
         });
     }
 
     public function business(): BelongsTo
     {
         return $this->belongsTo(Business::class);
+    }
+
+    /**
+     * The business this user works in.
+     *
+     * For everyone it is the business they belong to. An account manager
+     * belongs to none: his users row keeps business_id empty, so he is on
+     * no business's team, counts or lists and is not deleted with one.
+     * What he reads here is the business he currently has open, which is
+     * what lets every tenant screen, scope and check treat him as that
+     * business's admin without knowing he exists.
+     *
+     * @return Attribute<int|null, never>
+     */
+    protected function businessId(): Attribute
+    {
+        return Attribute::make(
+            get: fn (mixed $value, array $attributes) => ($attributes['role'] ?? null) === UserRole::ACCOUNT_MANAGER->value
+                ? (isset($attributes['active_business_id']) ? (int) $attributes['active_business_id'] : null)
+                : ($value === null ? null : (int) $value),
+        );
+    }
+
+    /**
+     * The businesses an account manager looks after.
+     *
+     * @return HasMany<Business, $this>
+     */
+    public function managedBusinesses(): HasMany
+    {
+        return $this->hasMany(Business::class, 'account_manager_id');
+    }
+
+    /**
+     * How the platform pays an account manager.
+     *
+     * @return HasOne<AccountManagerProfile, $this>
+     */
+    public function accountManagerProfile(): HasOne
+    {
+        return $this->hasOne(AccountManagerProfile::class);
     }
 
     /**

@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureAccountStillUsable;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\KeepAccountManagerInHisBusinesses;
 use App\Http\Middleware\PreventPageCaching;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
@@ -72,6 +73,9 @@ return Application::configure(basePath: dirname(__DIR__))
             // suspended or cancelled business loses access immediately
             // instead of at its users' next login. No-ops for guests.
             EnsureAccountStillUsable::class,
+            // An account manager keeps a business open only while it is
+            // still his.
+            KeepAccountManagerInHisBusinesses::class,
         ]);
 
         // Same rule for the token-authenticated mobile API.

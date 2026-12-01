@@ -235,6 +235,7 @@ class UserController extends Controller
      */
     public function edit(Request $request, User $user): Response
     {
+        $this->refuseAccountManager($user);
         abort_unless($user->business_id === $request->user()->business_id, 403);
 
         $user->load(['commissionRules.store', 'commissionRules.product', 'performanceTargets', 'agentScopes.store', 'agentScopes.product']);
@@ -258,6 +259,7 @@ class UserController extends Controller
      */
     public function update(UpdateUserRequest $request, User $user): RedirectResponse
     {
+        $this->refuseAccountManager($user);
         abort_unless($user->business_id === $request->user()->business_id, 403);
 
         $data = $request->validated();
@@ -310,6 +312,7 @@ class UserController extends Controller
      */
     public function destroy(Request $request, User $user): RedirectResponse
     {
+        $this->refuseAccountManager($user);
         abort_unless($user->business_id === $request->user()->business_id, 403);
         abort_if($user->id === $request->user()->id, 403, __('You cannot delete your own account.'));
 
@@ -374,5 +377,16 @@ class UserController extends Controller
             : (string) config('performance.default_period');
 
         return $defaults;
+    }
+
+    /**
+     * An account manager is platform staff, not one of the business's
+     * users. While he has a business open his business_id reads as that
+     * business, so the ownership check below would let its admin edit or
+     * delete him by guessing his id: answer as if he did not exist.
+     */
+    private function refuseAccountManager(User $user): void
+    {
+        abort_if($user->role === UserRole::ACCOUNT_MANAGER, 404);
     }
 }

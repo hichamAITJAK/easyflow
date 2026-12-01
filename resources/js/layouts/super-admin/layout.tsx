@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import {
+    Briefcase,
     Building2,
     LayoutDashboard,
     ShieldCheck,
@@ -25,6 +26,7 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes/super-admin';
+import { index as accountManagersIndex } from '@/routes/super-admin/account-managers';
 import { index as businessesIndex } from '@/routes/super-admin/businesses';
 import { index as couriersIndex } from '@/routes/super-admin/couriers';
 import { index as platformsIndex } from '@/routes/super-admin/platforms';
@@ -40,6 +42,11 @@ const navItems: NavItem[] = [
         title: 'Businesses',
         href: businessesIndex(),
         icon: Building2,
+    },
+    {
+        title: 'Account managers',
+        href: accountManagersIndex(),
+        icon: Briefcase,
     },
     {
         title: 'Platforms',

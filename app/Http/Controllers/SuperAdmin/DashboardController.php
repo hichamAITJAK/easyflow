@@ -58,10 +58,22 @@ class DashboardController extends Controller
 
     public function index(Request $request): Response
     {
+        return Inertia::render('super-admin/dashboard', $this->payload($request, Business::orderBy('name')->get(['id', 'name'])));
+    }
+
+    /**
+     * The whole page's data for a given set of businesses: every one of
+     * them for the super admin, his own for an account manager (see
+     * Manager\DashboardController). Nothing outside that set is read.
+     *
+     * @param  Collection<int, Business>  $businesses
+     * @return array<string, mixed>
+     */
+    protected function payload(Request $request, Collection $businesses): array
+    {
         $period = $request->string('period')->toString() ?: self::DEFAULT_PERIOD;
         [$since, $until] = $this->resolvePeriod($period, $request);
 
-        $businesses = Business::orderBy('name')->get(['id', 'name']);
         $selected = $request->integer('business') ?: null;
 
         if ($selected !== null && ! $businesses->contains('id', $selected)) {
@@ -73,7 +85,7 @@ class DashboardController extends Controller
 
         $rows = $this->businessRows($businessIds, $since, $until);
 
-        return Inertia::render('super-admin/dashboard', [
+        return [
             'filters' => [
                 'businesses' => $businesses,
                 'business' => $selected === null ? null : (string) $selected,
@@ -103,7 +115,7 @@ class DashboardController extends Controller
             ],
             'parcels' => $this->parcels($businessIds, $names, $rows, $since, $until),
             'team' => $this->team($businessIds, $names, $since, $until),
-        ]);
+        ];
     }
 
     /**

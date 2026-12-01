@@ -6,7 +6,9 @@ export type UserRole =
     | 'confirmation_agent'
     | 'fulfilment_agent'
     | 'delivery_guy'
-    | 'creatives_editor';
+    | 'creatives_editor'
+    /** Platform staff working as the admin of whichever business he has open. */
+    | 'account_manager';
 
 export type UserStatus = 'active' | 'invited' | 'disabled';
 
@@ -34,6 +36,17 @@ export type User = {
 
 export type Auth = {
     user: User;
+    /** An account manager's businesses, for the switcher; null for everyone else. */
+    managedBusinesses?:
+        | {
+              id: number;
+              name: string;
+              logo: string | null;
+              open: boolean;
+              /** Messages from this business's admins waiting for him. */
+              unread?: number;
+          }[]
+        | null;
 };
 
 /* @chisel-passkeys */

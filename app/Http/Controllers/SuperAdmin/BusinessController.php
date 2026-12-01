@@ -6,6 +6,7 @@ use App\Enums\BusinessStatus;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Http\Controllers\Concerns\BuildsTableQuery;
+use App\Http\Controllers\Concerns\DescribesBusiness;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SuperAdmin\StoreBusinessRequest;
 use App\Http\Requests\SuperAdmin\UpdateBusinessRequest;
@@ -26,6 +27,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 class BusinessController extends Controller
 {
     use BuildsTableQuery;
+    use DescribesBusiness;
 
     /**
      * Columns the businesses table may be sorted by, keyed to their allowed
@@ -107,25 +109,7 @@ class BusinessController extends Controller
      */
     public function show(Business $business): Response
     {
-        $business->loadCount(['users', 'stores', 'orders', 'products']);
-
-        return Inertia::render('super-admin/businesses/show', [
-            'business' => $business,
-            'users' => $business->users()
-                ->orderBy('name')
-                ->get(['id', 'name', 'email', 'role', 'status', 'last_login_at']),
-            'stores' => $business->stores()
-                ->with('platform:id,name,slug')
-                ->orderBy('name')
-                ->get(['id', 'platform_id', 'name', 'domain', 'connection_status', 'last_synced_at']),
-            // Credentials stay hidden by the model; the panel only needs
-            // to know which couriers are wired up and whether they work.
-            'deliveryAccounts' => $business->deliveryAccounts()
-                ->with(['courier:id,name,slug,logo', 'collectCity:id,name'])
-                ->orderByDesc('is_default')
-                ->orderBy('label')
-                ->get(['id', 'courier_id', 'collect_city_id', 'label', 'is_default', 'status', 'created_at']),
-        ]);
+        return Inertia::render('super-admin/businesses/show', $this->businessDetails($business));
     }
 
     /**

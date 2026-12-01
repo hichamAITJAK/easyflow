@@ -3,6 +3,7 @@ import { Clapperboard } from 'lucide-react';
 import { AppearanceDropdown } from '@/components/appearance-dropdown';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { LanguageDropdown } from '@/components/language-dropdown';
+import { BusinessSwitcher } from '@/components/manager/business-switcher';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { useTranslation } from '@/hooks/use-translation';
 import type { BreadcrumbItem as BreadcrumbItemType, PageProps } from '@/types';
@@ -30,6 +31,9 @@ export function AppSidebarHeader({
             )}
 
             <div className="ml-auto flex items-center gap-1">
+                {/* Account managers only: which business this is, and the
+                    way to another. */}
+                <BusinessSwitcher />
                 <LanguageDropdown />
                 <AppearanceDropdown />
             </div>

@@ -1,4 +1,5 @@
 import { Form } from '@inertiajs/react';
+import PortfolioController from '@/actions/App/Http/Controllers/Manager/PortfolioController';
 import BusinessController from '@/actions/App/Http/Controllers/SuperAdmin/BusinessController';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
@@ -24,11 +25,14 @@ export function ResetPasswordDialog({
     onOpenChange,
     businessId,
     user,
+    asManager = false,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     businessId: number;
     user: User | null;
+    /** An account manager resetting a password in one of his businesses. */
+    asManager?: boolean;
 }) {
     const { t } = useTranslation();
 
@@ -49,7 +53,10 @@ export function ResetPasswordDialog({
                 </DialogDescription>
 
                 <Form
-                    {...BusinessController.resetUserPassword.form({
+                    {...(asManager
+                        ? PortfolioController.resetUserPassword
+                        : BusinessController.resetUserPassword
+                    ).form({
                         business: businessId,
                         user: user.id,
                     })}

@@ -3,6 +3,8 @@ import {
     Calculator,
     Clapperboard,
     LayoutGrid,
+    MessageCircleHeart,
+    MessagesSquare,
     Package,
     PackageSearch,
     ScaleIcon,
@@ -28,10 +30,12 @@ import {
     index as fulfillmentIndex,
     local as fulfillmentLocal,
 } from '@/routes/fulfillment';
+import { index as messagesIndex } from '@/routes/messages';
 import { index as ordersIndex } from '@/routes/orders';
 import { index as parcelsIndex } from '@/routes/parcels';
 import { index as productsIndex } from '@/routes/products';
 import { index as profitCalculatorIndex } from '@/routes/profit-calculator';
+import { index as reviewsIndex } from '@/routes/reviews';
 import { index as settlementsIndex } from '@/routes/settlements';
 import { index as storesIndex } from '@/routes/stores';
 import { index as usersIndex } from '@/routes/users';
@@ -68,6 +72,11 @@ export const mainNavItems: NavItem[] = [
         href: customersIndex(),
         icon: UsersRound,
     },
+    {
+        title: 'Reviews',
+        href: reviewsIndex(),
+        icon: MessageCircleHeart,
+    },
     // Blacklist is hidden from every sidebar for now, not removed: the
     // page still works at /customers/blacklist. Restore this entry (and
     // the ShieldBan + customersBlacklist imports) to bring the link back.
@@ -76,6 +85,13 @@ export const mainNavItems: NavItem[] = [
     //     href: customersBlacklist(),
     //     icon: ShieldBan,
     // },
+    {
+        title: 'Messages',
+        group: 'Team',
+        href: messagesIndex(),
+        icon: MessagesSquare,
+        badge: 'messages',
+    },
     {
         title: 'Team',
         group: 'Team',
@@ -136,20 +152,40 @@ export const mainNavItems: NavItem[] = [
 // 403 or — worse — render permanently empty, since order visibility for
 // that role scopes to assignments they are never given.
 export const navItemRoles: Partial<Record<string, UserRole[]>> = {
-    Dashboard: ['super_admin', 'admin', 'confirmation_agent'],
-    Orders: ['super_admin', 'admin', 'confirmation_agent'],
-    Parcels: ['super_admin', 'admin', 'confirmation_agent'],
-    Products: ['super_admin', 'admin', 'confirmation_agent'],
-    Customers: ['super_admin', 'admin', 'confirmation_agent'],
-    Commissions: ['super_admin', 'admin', 'confirmation_agent'],
-    Team: ['super_admin', 'admin'],
-    Creatives: ['admin'],
-    Stores: ['super_admin', 'admin'],
-    'Delivery Couriers': ['super_admin', 'admin'],
-    'Cash tracking': ['super_admin', 'admin'],
-    Settlements: ['super_admin', 'admin'],
-    Reports: ['super_admin', 'admin'],
-    'Profit Calculator': ['super_admin', 'admin'],
+    Dashboard: [
+        'super_admin',
+        'admin',
+        'account_manager',
+        'confirmation_agent',
+    ],
+    Orders: ['super_admin', 'admin', 'account_manager', 'confirmation_agent'],
+    Parcels: ['super_admin', 'admin', 'account_manager', 'confirmation_agent'],
+    Products: ['super_admin', 'admin', 'account_manager', 'confirmation_agent'],
+    Customers: [
+        'super_admin',
+        'admin',
+        'account_manager',
+        'confirmation_agent',
+    ],
+    // The people who talk to customers, and the admin.
+    Reviews: ['admin', 'account_manager', 'confirmation_agent'],
+    Commissions: [
+        'super_admin',
+        'admin',
+        'account_manager',
+        'confirmation_agent',
+    ],
+    // Everyone of the business but the creatives editors; the delivery
+    // and fulfilment lists below carry their own entry.
+    Messages: ['admin', 'account_manager', 'confirmation_agent'],
+    Team: ['super_admin', 'admin', 'account_manager'],
+    Creatives: ['admin', 'account_manager'],
+    Stores: ['super_admin', 'admin', 'account_manager'],
+    'Delivery Couriers': ['super_admin', 'admin', 'account_manager'],
+    'Cash tracking': ['super_admin', 'admin', 'account_manager'],
+    Settlements: ['super_admin', 'admin', 'account_manager'],
+    Reports: ['super_admin', 'admin', 'account_manager'],
+    'Profit Calculator': ['super_admin', 'admin', 'account_manager'],
 };
 
 /**
@@ -178,6 +214,12 @@ const FULFILMENT_NAV_ITEMS: NavItem[] = [
         title: 'Products',
         href: productsIndex(),
         icon: Package,
+    },
+    {
+        title: 'Messages',
+        href: messagesIndex(),
+        icon: MessagesSquare,
+        badge: 'messages',
     },
     {
         title: 'Commissions',
@@ -211,6 +253,12 @@ const DELIVERY_NAV_ITEMS: NavItem[] = [
         title: 'Parcels',
         href: deliveryParcels(),
         icon: Package,
+    },
+    {
+        title: 'Messages',
+        href: messagesIndex(),
+        icon: MessagesSquare,
+        badge: 'messages',
     },
     {
         title: 'Commissions',

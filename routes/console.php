@@ -44,3 +44,9 @@ Schedule::command('agents:award-bonuses')
 Schedule::command('stats:rebuild')
     ->dailyAt('03:00')
     ->withoutOverlapping();
+
+// Team messages are kept for 15 days, then removed for good with their
+// photos. Early in the morning, before anyone is at work.
+Schedule::command('messages:prune')
+    ->dailyAt('04:00')
+    ->withoutOverlapping();

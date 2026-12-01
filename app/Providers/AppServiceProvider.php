@@ -144,7 +144,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::define('manage-users', fn (User $user): bool => in_array(
             $user->role,
-            [UserRole::SUPER_ADMIN, UserRole::ADMIN],
+            [UserRole::SUPER_ADMIN, UserRole::ADMIN, UserRole::ACCOUNT_MANAGER],
             true,
         ));
 
@@ -154,7 +154,7 @@ class AppServiceProvider extends ServiceProvider
         // what `manage-users` guards on the orders routes.
         Gate::define('blacklist-customers', fn (User $user): bool => in_array(
             $user->role,
-            [UserRole::SUPER_ADMIN, UserRole::ADMIN, UserRole::CONFIRMATION_AGENT],
+            [UserRole::SUPER_ADMIN, UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CONFIRMATION_AGENT],
             true,
         ));
 
@@ -164,17 +164,45 @@ class AppServiceProvider extends ServiceProvider
         // delete, and no syncing from a connected store.
         Gate::define('manage-products', fn (User $user): bool => in_array(
             $user->role,
-            [UserRole::SUPER_ADMIN, UserRole::ADMIN],
+            [UserRole::SUPER_ADMIN, UserRole::ADMIN, UserRole::ACCOUNT_MANAGER],
             true,
         ));
 
         Gate::define('manage-platform', fn (User $user): bool => $user->role === UserRole::SUPER_ADMIN);
 
+        // A business's own identity (name, legal details, logo). Its admin's
+        // alone: an account manager works in the business without owning it.
+        Gate::define('manage-business-profile', fn (User $user): bool => in_array(
+            $user->role,
+            [UserRole::SUPER_ADMIN, UserRole::ADMIN],
+            true,
+        ));
+
+        // Customer reviews: the people who talk to customers add them, and
+        // the same people may delete them. Nobody else sees the section.
+        Gate::define('manage-reviews', fn (User $user): bool => in_array(
+            $user->role,
+            [UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CONFIRMATION_AGENT],
+            true,
+        ));
+
+        // Team messages: the business's own people and the account manager
+        // working in it. Creatives editors and the super admin are not in.
+        Gate::define('use-messages', fn (User $user): bool => in_array(
+            $user->role,
+            [UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CONFIRMATION_AGENT, UserRole::FULFILMENT_AGENT, UserRole::DELIVERY_GUY],
+            true,
+        ));
+
+        // An account manager's own space: his businesses, the dashboard
+        // across them and what the platform owes him.
+        Gate::define('manage-portfolio', fn (User $user): bool => $user->role === UserRole::ACCOUNT_MANAGER);
+
         // Stock counts are warehouse facts, so the fulfilment agent who
         // handles the shelves can correct them, as can the admin.
         Gate::define('manage-inventory', fn (User $user): bool => in_array(
             $user->role,
-            [UserRole::SUPER_ADMIN, UserRole::ADMIN, UserRole::FULFILMENT_AGENT],
+            [UserRole::SUPER_ADMIN, UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::FULFILMENT_AGENT],
             true,
         ));
 
@@ -183,20 +211,24 @@ class AppServiceProvider extends ServiceProvider
         // borrowing an agent's account.
         Gate::define('handle-fulfilment', fn (User $user): bool => in_array(
             $user->role,
-            [UserRole::ADMIN, UserRole::FULFILMENT_AGENT],
+            [UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::FULFILMENT_AGENT],
             true,
         ));
 
         // Own delivery: the delivery guy's space, which the admin can open too.
         Gate::define('handle-delivery', fn (User $user): bool => in_array(
             $user->role,
-            [UserRole::ADMIN, UserRole::DELIVERY_GUY],
+            [UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::DELIVERY_GUY],
             true,
         ));
 
         // The tenant app (dashboard, orders, stores, ...) is off-limits to a
         // super admin — they have no business_id and belong in /super-admin.
-        Gate::define('access-tenant-app', fn (User $user): bool => $user->role !== UserRole::SUPER_ADMIN);
+        // An account manager enters it only through one of his businesses:
+        // with none open, business_id is null and every tenant query would
+        // read across businesses.
+        Gate::define('access-tenant-app', fn (User $user): bool => $user->role !== UserRole::SUPER_ADMIN
+            && ! ($user->role === UserRole::ACCOUNT_MANAGER && $user->business_id === null));
 
         // The ordinary operational screens — dashboard, orders, products,
         // customers. A fulfilment agent works a single scan workspace and
@@ -219,7 +251,7 @@ class AppServiceProvider extends ServiceProvider
         // has a reason to open it.
         Gate::define('use-creatives', fn (User $user): bool => in_array(
             $user->role,
-            [UserRole::ADMIN, UserRole::CREATIVES_EDITOR],
+            [UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CREATIVES_EDITOR],
             true,
         ));
     }

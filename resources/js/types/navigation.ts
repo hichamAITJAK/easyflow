@@ -15,4 +15,6 @@ export type NavItem = {
     isActive?: boolean;
     /** Sidebar section the link sits under; defaults to Platform. */
     group?: NavGroup;
+    /** A live count beside the link: messages waiting to be read. */
+    badge?: 'messages';
 };

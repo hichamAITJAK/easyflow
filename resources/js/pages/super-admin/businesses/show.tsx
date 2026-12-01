@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowLeft,
+    ArrowRight,
     Ban,
     KeyRound,
     PauseCircle,
@@ -37,9 +38,12 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { useTranslation } from '@/hooks/use-translation';
+import ManagerLayout from '@/layouts/manager/layout';
 import SuperAdminLayout from '@/layouts/super-admin/layout';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { home as managerHome } from '@/routes/manager';
+import { open as openBusiness } from '@/routes/manager/businesses';
 import {
     edit as editBusiness,
     index as businessesIndex,
@@ -71,6 +75,7 @@ const ROLE_LABELS: Record<string, string> = {
     admin: 'Admin',
     confirmation_agent: 'Confirmation agent',
     fulfilment_agent: 'Fulfilment agent',
+    delivery_guy: 'Delivery guy',
     creatives_editor: 'Creatives editor',
 };
 
@@ -90,7 +95,14 @@ export default function SuperAdminBusinessesShow({
     users,
     stores,
     deliveryAccounts,
+    scope,
 }: {
+    /**
+     * 'manager' when an account manager reads one of his businesses: his
+     * shell, a way into the business, and none of the platform's actions
+     * (edit, suspend, cancel). Passwords stay his to reset.
+     */
+    scope?: 'manager';
     business: Business;
     users: User[];
     stores: Store[];
@@ -102,18 +114,23 @@ export default function SuperAdminBusinessesShow({
         useState<BusinessStatusIntent | null>(null);
     const [resetUser, setResetUser] = useState<User | null>(null);
 
+    const asManager = scope === 'manager';
+    const Layout = asManager ? ManagerLayout : SuperAdminLayout;
+
     return (
-        <SuperAdminLayout>
+        <Layout>
             <Head title={business.name} />
 
             <div className="space-y-6">
                 <div>
                     <Link
-                        href={businessesIndex()}
+                        href={asManager ? managerHome() : businessesIndex()}
                         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
                     >
                         <ArrowLeft className="size-4" />
-                        {t('Go back to businesses')}
+                        {asManager
+                            ? t('Back to my businesses')
+                            : t('Go back to businesses')}
                     </Link>
                 </div>
 
@@ -139,50 +156,62 @@ export default function SuperAdminBusinessesShow({
                         </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Button variant="outline" asChild>
-                            <Link href={editBusiness(business.id)}>
-                                <Pencil />
-                                {t('Edit')}
-                            </Link>
+                    {asManager ? (
+                        <Button
+                            type="button"
+                            onClick={() =>
+                                router.post(openBusiness(business.id).url)
+                            }
+                        >
+                            {t('Open this business')}
+                            <ArrowRight />
                         </Button>
-
-                        {business.status === 'suspended' && (
-                            <Button
-                                variant="outline"
-                                onClick={() =>
-                                    router.patch(
-                                        businessStatus(business.id),
-                                        { status: 'active' },
-                                        { preserveScroll: true },
-                                    )
-                                }
-                            >
-                                <PlayCircle />
-                                {t('Reactivate')}
+                    ) : (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button variant="outline" asChild>
+                                <Link href={editBusiness(business.id)}>
+                                    <Pencil />
+                                    {t('Edit')}
+                                </Link>
                             </Button>
-                        )}
 
-                        {business.status === 'active' && (
-                            <Button
-                                variant="outline"
-                                onClick={() => setStatusIntent('suspend')}
-                            >
-                                <PauseCircle />
-                                {t('Suspend')}
-                            </Button>
-                        )}
+                            {business.status === 'suspended' && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() =>
+                                        router.patch(
+                                            businessStatus(business.id),
+                                            { status: 'active' },
+                                            { preserveScroll: true },
+                                        )
+                                    }
+                                >
+                                    <PlayCircle />
+                                    {t('Reactivate')}
+                                </Button>
+                            )}
 
-                        {business.status !== 'cancelled' && (
-                            <Button
-                                variant="destructive"
-                                onClick={() => setStatusIntent('cancel')}
-                            >
-                                <Ban />
-                                {t('Cancel')}
-                            </Button>
-                        )}
-                    </div>
+                            {business.status === 'active' && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() => setStatusIntent('suspend')}
+                                >
+                                    <PauseCircle />
+                                    {t('Suspend')}
+                                </Button>
+                            )}
+
+                            {business.status !== 'cancelled' && (
+                                <Button
+                                    variant="destructive"
+                                    onClick={() => setStatusIntent('cancel')}
+                                >
+                                    <Ban />
+                                    {t('Cancel')}
+                                </Button>
+                            )}
+                        </div>
+                    )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -457,18 +486,21 @@ export default function SuperAdminBusinessesShow({
                 </Card>
             </div>
 
-            <BusinessStatusDialog
-                open={statusIntent !== null}
-                onOpenChange={(open) => !open && setStatusIntent(null)}
-                business={business}
-                intent={statusIntent ?? 'suspend'}
-            />
+            {!asManager && (
+                <BusinessStatusDialog
+                    open={statusIntent !== null}
+                    onOpenChange={(open) => !open && setStatusIntent(null)}
+                    business={business}
+                    intent={statusIntent ?? 'suspend'}
+                />
+            )}
             <ResetPasswordDialog
+                asManager={asManager}
                 open={resetUser !== null}
                 onOpenChange={(open) => !open && setResetUser(null)}
                 businessId={business.id}
                 user={resetUser}
             />
-        </SuperAdminLayout>
+        </Layout>
     );
 }

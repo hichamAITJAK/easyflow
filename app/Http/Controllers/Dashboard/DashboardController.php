@@ -81,7 +81,7 @@ class DashboardController extends Controller
     {
         $user = $request->user();
 
-        if (in_array($user->role, [UserRole::SUPER_ADMIN, UserRole::ADMIN], true)) {
+        if ($user->role === UserRole::SUPER_ADMIN || $user->role->runsBusiness()) {
             return $this->adminDashboard($user, $request);
         }
 

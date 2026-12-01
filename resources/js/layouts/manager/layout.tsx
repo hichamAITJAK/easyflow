@@ -1,0 +1,113 @@
+import { Link } from '@inertiajs/react';
+import { Briefcase, Building2, LayoutDashboard, Wallet } from 'lucide-react';
+import type { PropsWithChildren } from 'react';
+import AppLogoIcon from '@/components/app-logo-icon';
+import { AppShell } from '@/components/app-shell';
+import { AppearanceDropdown } from '@/components/appearance-dropdown';
+import { LanguageDropdown } from '@/components/language-dropdown';
+import { BusinessSwitcher } from '@/components/manager/business-switcher';
+import { NavMain } from '@/components/nav-main';
+import { NavUser } from '@/components/nav-user';
+import { Badge } from '@/components/ui/badge';
+import {
+    Sidebar,
+    SidebarContent,
+    SidebarFooter,
+    SidebarHeader,
+    SidebarInset,
+    SidebarTrigger,
+} from '@/components/ui/sidebar';
+import { useTranslation } from '@/hooks/use-translation';
+import { cn } from '@/lib/utils';
+import { commissions, dashboard, home } from '@/routes/manager';
+import type { NavItem } from '@/types';
+
+const navItems: NavItem[] = [
+    {
+        title: 'My businesses',
+        href: home(),
+        icon: Building2,
+    },
+    {
+        title: 'Dashboard',
+        href: dashboard(),
+        icon: LayoutDashboard,
+    },
+    {
+        title: 'My commissions',
+        href: commissions(),
+        icon: Wallet,
+    },
+];
+
+/**
+ * The account manager's own shell: his businesses, the dashboard across
+ * them and his pay. Shaped like the super admin's, since it is the same
+ * kind of view from above, but with none of the platform's own screens.
+ * Opening a business leaves this shell for that business's workspace.
+ */
+export default function ManagerLayout({
+    children,
+    fullWidth = false,
+}: PropsWithChildren<{
+    /** Dashboards span the whole screen; lists and forms stay readable at 6xl. */
+    fullWidth?: boolean;
+}>) {
+    const { t } = useTranslation();
+
+    return (
+        <AppShell variant="sidebar" className="font-sora text-sm font-medium">
+            <Sidebar
+                collapsible="icon"
+                className="border-r border-border [&_[data-sidebar=sidebar]]:bg-background"
+            >
+                <SidebarHeader className="flex h-16 shrink-0 items-center justify-center p-0">
+                    <Link
+                        href={home()}
+                        prefetch
+                        className="flex items-center justify-center rounded-lg"
+                    >
+                        <AppLogoIcon className="size-12 shrink-0 rounded-lg group-data-[collapsible=icon]:size-9 motion-safe:animate-logo-spin" />
+                    </Link>
+                </SidebarHeader>
+
+                <SidebarContent className="pb-4">
+                    <NavMain items={navItems} />
+                </SidebarContent>
+
+                <SidebarFooter className="border-t border-border p-2.5">
+                    <NavUser />
+                </SidebarFooter>
+            </Sidebar>
+
+            <SidebarInset className="overflow-x-hidden">
+                <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4">
+                    <SidebarTrigger className="size-7" />
+
+                    <Badge
+                        variant="outline"
+                        className="gap-1.5 border-primary/30 bg-primary/10 font-medium text-primary"
+                    >
+                        <Briefcase className="size-3" />
+                        {t('Account manager')}
+                    </Badge>
+
+                    <div className="ml-auto flex items-center gap-1">
+                        <BusinessSwitcher />
+                        <LanguageDropdown />
+                        <AppearanceDropdown />
+                    </div>
+                </header>
+
+                <main
+                    className={cn(
+                        'mx-auto w-full flex-1 px-4 py-8 md:px-6',
+                        !fullWidth && 'max-w-6xl',
+                    )}
+                >
+                    {children}
+                </main>
+            </SidebarInset>
+        </AppShell>
+    );
+}

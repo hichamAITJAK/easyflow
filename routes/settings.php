@@ -42,7 +42,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Business-wide settings: values that apply across the whole business
     // rather than to one user, so admin-only — same gate as the agent form
     // that sets the per-agent overrides these are the default for.
-    Route::middleware('can:manage-users')->group(function () {
+    Route::middleware('can:manage-business-profile')->group(function () {
         Route::get('settings/business', [BusinessSettingsController::class, 'edit'])->name('business.edit');
         Route::post('settings/business/profile', [BusinessSettingsController::class, 'updateProfile'])->name('business.profile.update');
     });

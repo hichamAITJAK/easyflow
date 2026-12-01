@@ -2,6 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\UserRole;
+use App\Models\Business;
+use App\Services\Operations\Messages\TeamChat;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
@@ -41,12 +44,52 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $request->user(),
+                // An account manager's businesses, for the switcher shown on
+                // every screen. Null for everyone else.
+                'managedBusinesses' => fn () => $this->managedBusinesses($request),
             ],
+            // Messages waiting for this person, for the count in the menu.
+            'messagesUnread' => fn () => $this->messagesUnread($request),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'toast' => fn () => Inertia::getFlashed($request)['toast'] ?? null,
             'locale' => app()->getLocale(),
             'translations' => fn () => $this->translations(app()->getLocale()),
         ];
+    }
+
+    /**
+     * @return array<int, array{id: int, name: string, logo: string|null, open: bool, unread: int}>|null
+     */
+    protected function managedBusinesses(Request $request): ?array
+    {
+        $user = $request->user();
+
+        if ($user === null || $user->role !== UserRole::ACCOUNT_MANAGER) {
+            return null;
+        }
+
+        // His admins write to him from each business: show where.
+        $unread = app(TeamChat::class)->unreadByBusiness($user);
+
+        return $user->managedBusinesses()
+            ->orderBy('name')
+            ->get(['id', 'name', 'logo'])
+            ->map(fn (Business $business) => [
+                'id' => $business->id,
+                'name' => $business->name,
+                'logo' => $business->logo,
+                'open' => $user->active_business_id === $business->id,
+                'unread' => (int) ($unread[$business->id] ?? 0),
+            ])
+            ->all();
+    }
+
+    protected function messagesUnread(Request $request): int
+    {
+        $user = $request->user();
+        $chat = app(TeamChat::class);
+
+        return $user !== null && $chat->uses($user) ? $chat->unread($user) : 0;
     }
 
     /**

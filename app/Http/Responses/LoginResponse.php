@@ -46,6 +46,12 @@ class LoginResponse implements LoginResponseContract
             return redirect()->intended(route('super-admin.businesses.index'));
         }
 
+        // An account manager starts from his own businesses, never from a
+        // stored tenant URL: he may have no business open yet.
+        if ($user->role === UserRole::ACCOUNT_MANAGER) {
+            return redirect()->route('manager.home');
+        }
+
         // A fulfilment agent's whole job is the scan workspace, and the
         // tenant dashboard shows them nothing they can act on. Sent
         // without ->intended() on purpose: the stored intended URL is

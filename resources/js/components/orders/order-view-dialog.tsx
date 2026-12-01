@@ -113,6 +113,7 @@ export function OrderViewDialog({
     onCancel,
     onDelete,
     onBlacklist,
+    onAddReview,
     onChangeRecipient,
 }: {
     open: boolean;
@@ -127,6 +128,8 @@ export function OrderViewDialog({
     onCancel?: OrderAction;
     onDelete?: OrderAction;
     onBlacklist?: OrderAction;
+    /** Save what the customer sent about a product of this order. */
+    onAddReview?: OrderAction;
     onChangeRecipient?: OrderAction;
 }) {
     const { t } = useTranslation();
@@ -292,6 +295,13 @@ export function OrderViewDialog({
             readyToShip && {
                 label: t('Create shipment'),
                 run: () => onCreateShipment(current),
+            },
+        // A happy customer's message is saved against the product, so the
+        // order needs at least one line linked to a product.
+        onAddReview &&
+            items.some((item) => item.product_id !== null) && {
+                label: t('Add review'),
+                run: () => onAddReview(current),
             },
         onBlacklist &&
             !current.is_blacklist_flagged && {

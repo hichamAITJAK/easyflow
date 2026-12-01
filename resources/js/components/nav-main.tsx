@@ -8,6 +8,10 @@ import {
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useTranslation } from '@/hooks/use-translation';
+import {
+    useMessagesUnread,
+    useMessagesUnreadSync,
+} from '@/lib/messages-unread';
 import { toUrl } from '@/lib/utils';
 import type { NavGroup, NavItem } from '@/types';
 
@@ -18,6 +22,10 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
     const { t } = useTranslation();
 
     const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
+
+    // Messages waiting, for whoever has the Messages link.
+    useMessagesUnreadSync(items.some((item) => item.badge === 'messages'));
+    const unread = useMessagesUnread();
 
     /**
      * A nav item stays lit on its own sub-pages ("/stores" on
@@ -83,11 +91,31 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
                                 >
                                     <Link href={item.href} prefetch>
                                         {item.icon && (
-                                            <item.icon className="size-4 shrink-0" />
+                                            <span className="relative flex shrink-0">
+                                                <item.icon className="size-4" />
+                                                {/* Collapsed to icons, a dot says
+                                                    there is something waiting. */}
+                                                {item.badge === 'messages' &&
+                                                    unread > 0 && (
+                                                        <span className="absolute -top-1 -right-1 hidden size-2 rounded-full bg-[#F2602F] group-data-[collapsible=icon]:block" />
+                                                    )}
+                                            </span>
                                         )}
                                         <span className="truncate">
                                             {t(item.title)}
                                         </span>
+                                        {item.badge === 'messages' &&
+                                            unread > 0 && (
+                                                <span className="ml-auto flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-full bg-[#F2602F] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums group-data-[collapsible=icon]:hidden">
+                                                    {unread > 99
+                                                        ? '99+'
+                                                        : unread}
+                                                    <span className="sr-only">
+                                                        {' '}
+                                                        {t('unread messages')}
+                                                    </span>
+                                                </span>
+                                            )}
                                     </Link>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>

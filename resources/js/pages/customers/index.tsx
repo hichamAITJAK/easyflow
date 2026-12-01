@@ -39,7 +39,7 @@ import type {
 } from '@/types';
 import { createColumns } from './columns';
 
-const ADMIN_ROLES = ['admin', 'super_admin'];
+const ADMIN_ROLES = ['admin', 'super_admin', 'account_manager'];
 
 type CustomerTab = 'all' | 'best' | 'blacklisted';
 

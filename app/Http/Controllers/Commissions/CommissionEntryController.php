@@ -52,7 +52,7 @@ class CommissionEntryController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $isAdmin = in_array($user->role, [UserRole::SUPER_ADMIN, UserRole::ADMIN], true);
+        $isAdmin = $user->role === UserRole::SUPER_ADMIN || $user->role->runsBusiness();
 
         $applyFilters = fn ($query) => $this->applyEntryFilters($query, $request, $isAdmin);
 

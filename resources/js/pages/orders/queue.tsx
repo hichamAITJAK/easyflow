@@ -9,6 +9,10 @@ import type { DeliveryGuyOption } from '@/components/orders/create-shipment-dial
 import { OrderFormDialog } from '@/components/orders/order-form-dialog';
 import { OrderQueueCard } from '@/components/orders/order-queue-card';
 import { OrderQueuePane } from '@/components/orders/order-queue-pane';
+import {
+    AddReviewDialog,
+    reviewContextFromOrder,
+} from '@/components/reviews/add-review-dialog';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -72,6 +76,7 @@ export default function OrdersQueue({
     const debouncedSearch = useDebouncedValue(search, 300);
     const isFirstSearchRun = useRef(true);
     const [shipmentOrder, setShipmentOrder] = useState<Order | null>(null);
+    const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
     const [editOrder, setEditOrder] = useState<Order | null>(null);
     /**
      * Manual order entry. Kept separate from `editOrder` rather than reusing
@@ -660,11 +665,18 @@ export default function OrdersQueue({
                                 onCreateShipment={setShipmentOrder}
                                 onEdit={setEditOrder}
                                 onShowSamePhone={showSamePhone}
+                                onAddReview={setReviewOrder}
                             />
                         )}
                     </div>
                 </div>
             </div>
+
+            <AddReviewDialog
+                open={reviewOrder !== null}
+                onOpenChange={(open) => !open && setReviewOrder(null)}
+                order={reviewOrder ? reviewContextFromOrder(reviewOrder) : null}
+            />
 
             <CreateShipmentDialog
                 open={shipmentOrder !== null}

@@ -30,8 +30,8 @@ import { DataTableResetFiltersButton } from '@/components/data-table/data-table-
 import { DataTableViewOptions } from '@/components/data-table/data-table-view-options';
 import Heading from '@/components/heading';
 import { BlacklistOrderDialog } from '@/components/orders/blacklist-order-dialog';
-import { ChangeRecipientDialog } from '@/components/orders/change-recipient-dialog';
 import { CancelOrderDialog } from '@/components/orders/cancel-order-dialog';
+import { ChangeRecipientDialog } from '@/components/orders/change-recipient-dialog';
 import { CreateShipmentDialog } from '@/components/orders/create-shipment-dialog';
 import type { DeliveryGuyOption } from '@/components/orders/create-shipment-dialog';
 import { OrderBulkAssignDialog } from '@/components/orders/order-bulk-assign-dialog';
@@ -40,6 +40,10 @@ import { OrderBulkStatusDialog } from '@/components/orders/order-bulk-status-dia
 import { OrderDeleteDialog } from '@/components/orders/order-delete-dialog';
 import { OrderFormDialog } from '@/components/orders/order-form-dialog';
 import { OrderViewDialog } from '@/components/orders/order-view-dialog';
+import {
+    AddReviewDialog,
+    reviewContextFromOrder,
+} from '@/components/reviews/add-review-dialog';
 import { StoreSyncCommand } from '@/components/stores/store-sync-command';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -89,7 +93,7 @@ type SimpleOption = { id: number; name: string };
 
 const NONE = '__none__';
 
-const ADMIN_ROLES = ['admin', 'super_admin'];
+const ADMIN_ROLES = ['admin', 'super_admin', 'account_manager'];
 
 const FILTER_KEYS: (keyof OrderFilters)[] = [
     'search',
@@ -310,6 +314,7 @@ export default function OrdersIndex({
     const [shipmentOrder, setShipmentOrder] = useState<Order | null>(null);
     const [cancelOrder, setCancelOrder] = useState<Order | null>(null);
     const [blacklistOrder, setBlacklistOrder] = useState<Order | null>(null);
+    const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
     const [recipientOrder, setRecipientOrder] = useState<Order | null>(null);
     const [loadingOrders, setLoadingOrders] = useState(false);
     const [syncOpen, setSyncOpen] = useState(false);
@@ -1017,7 +1022,13 @@ export default function OrdersIndex({
                 onCancel={setCancelOrder}
                 onDelete={setDeleteOrder}
                 onBlacklist={setBlacklistOrder}
+                onAddReview={setReviewOrder}
                 onChangeRecipient={setRecipientOrder}
+            />
+            <AddReviewDialog
+                open={reviewOrder !== null}
+                onOpenChange={(open) => !open && setReviewOrder(null)}
+                order={reviewOrder ? reviewContextFromOrder(reviewOrder) : null}
             />
             <OrderDeleteDialog
                 open={deleteOrder !== null}

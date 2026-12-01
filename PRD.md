@@ -29,6 +29,35 @@ agents.
 | **Confirmation agent** | Web (scoped), Mobile (Confirmation navigator) | Only orders assigned to them (or within their store/product scope) |
 | **Fulfillment agent** | Mobile (Fulfillment navigator), Web (scan workspace) | Only confirmed orders ready to ship, across all stores in the tenant — no access to any other web screen |
 
+**Account manager** (role `account_manager`, web only) is platform staff,
+not a tenant role, and not the Manager above:
+
+- Created only by the super admin, who gives him his businesses and his
+  pay in the same form. One account manager can hold many businesses; a
+  business has at most one.
+- He works in one business at a time as its admin. The business he has
+  open is `users.active_business_id`; his `business_id` column stays
+  empty, and reading `$user->business_id` returns the open business. That
+  is what lets every tenant screen, scope and check serve him unchanged,
+  and what keeps him off every list of a business's own users.
+- A switcher in the header names the business he is in and leads to the
+  others; his home page lists them with the work waiting in each; his
+  dashboard is the super admin's, limited to his businesses.
+- Inside a business he can do what its admin can, plus reset the password
+  of any of its users, the admin included. He can never create, edit or
+  suspend a business.
+- The business's admin never sees him in the Team page and cannot edit or
+  delete him. A change he makes on an order shows his name with
+  "(Account manager)" in its history.
+- The platform pays him, never the business: a salary, a commission, or
+  both. The commission is an amount per delivered order, set per business,
+  written to his own ledger (`account_manager_ledger_entries`) at the rate
+  of the day the order is delivered. Test orders never count; a delivered
+  order that comes back takes the commission back, even after a payout; a
+  business moved to another manager leaves the first what he earned.
+  Nothing of it appears in a business's Commissions or Finance pages. The
+  super admin marks what is owed as paid and records salaries paid.
+
 On mobile, **Owner and Manager share the same navigator** ("Admin"),
 differentiated internally by permission checks, not separate app builds.
 Confirmation agent and Fulfillment agent each get a fully separate
@@ -53,6 +82,61 @@ into detailed use cases in section 6.
 11. **Order status overview** — cross-store, all-status visibility for owners/managers
 12. **Fulfillment** — warehouse-side scan-driven parcel handling
 13. **Test orders** — isolated order flow for internal testing, with no side effects
+14. **Reviews** — what happy customers sent, kept against the product as
+    proof and as material for ads. Internal only, never shown to customers.
+    - Four kinds: `screenshot` (one or several images of a chat, 5 MB
+      each), `voice` (one audio file, 10 MB), `video` (one clip of 10
+      seconds at most) and `text` (the customer's words, 2,000 characters).
+    - A review belongs to one product. The order is optional; when the
+      review starts from an order it fills in the customer and limits the
+      choice to that order's products.
+    - Optional details: customer name and city, source (WhatsApp by
+      default), a short transcript, an internal note, and whether the
+      customer agreed to be used in ads.
+    - Confirmation agents and admins add and delete (`manage-reviews`).
+      No approval step, no commission. Deleting removes the files too.
+    - Files live on the private disk under a random name and are served
+      only through `ReviewController::file`, to the review's own business:
+      a chat screenshot shows the customer's name, number and photo.
+    - Screens: the Reviews page (a gallery of cards with kind tabs and
+      filters), the Add review popup (also opened from an order), and the
+      review details popup (zoom, players, edit details, delete).
+15. **Messages** — conversations between two people of one business.
+    Never a group. The rules live in `TeamChat`.
+    - Who talks to whom: the admin with everyone in his team; team
+      members (confirmation, fulfilment, delivery) with each other; the
+      account manager with the business's admins only, the team cannot
+      reach him. Creatives editors and the super admin have no messages
+      (`use-messages`).
+    - Who reads: the two people, plus the admin and the account manager
+      working in the business, who read every conversation between the
+      business's own people without taking part (the "Team" tab, read
+      only). A conversation with the account manager is read by its two
+      people alone.
+    - A message is text (4,000 characters), one photo (JPG, PNG or WebP,
+      5 MB, shrunk to 1,600 px), an order, or a mix, and may answer an
+      earlier message.
+    - Orders travel only between the account manager, admins and
+      confirmation agents, never to delivery or fulfilment. A
+      confirmation agent sends and opens only the orders assigned to
+      him; on an order that is not his he sees the card without the
+      customer's name.
+    - Editing: the sender, for 5 minutes. The first text is kept in
+      `messages.original_body` and the message shows "edited".
+    - Deleting: the sender, or the admin in a conversation he takes
+      part in. The row stays as "This message was deleted"; its photo
+      is removed from the disk.
+    - Kept 15 days: `messages:prune` runs daily and removes older
+      messages with their photos, then the conversations left empty.
+      Deleting a user removes all of their conversations and photos.
+    - No live connection, so no "typing", "online", "last seen" or
+      "seen". The page asks for news every 5 seconds (12 when nothing
+      has happened for a minute, never while the tab is hidden); the
+      menu shows the number of messages waiting.
+    - Photos live on the private disk under a random name and are
+      served only through `MessageController::image`, to people who can
+      read the conversation. Message text is not encrypted, so it can
+      be searched.
 
 ## 4. Non-functional requirements
 

@@ -168,7 +168,11 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
             {/* Bottom tab bar on phones. Scrolls sideways when the sections
                 outgrow the width; a fade on the right hints at the rest. */}
             {mainNavItems.length > 0 && (
-                <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden">
+                <div
+                    // Full-height pages (Messages) stop above this bar.
+                    data-bottom-bar
+                    className="fixed inset-x-0 bottom-0 z-40 lg:hidden"
+                >
                     <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-background to-transparent" />
                     <nav
                         className="flex [scrollbar-width:none] overflow-x-auto border-t border-border bg-background pb-[env(safe-area-inset-bottom)]"

@@ -60,7 +60,7 @@ type SimpleOption = { id: number; name: string };
 // Mirrors the `manage-products` gate: agents read the catalogue, admins
 // shape it. The routes enforce this — this only hides controls that would
 // 403 on click.
-const ADMIN_ROLES = ['admin', 'super_admin'];
+const ADMIN_ROLES = ['admin', 'super_admin', 'account_manager'];
 
 const FILTER_KEYS: (keyof ProductFilters)[] = [
     'search',

@@ -16,11 +16,15 @@ use App\Http\Controllers\Finance\CashTrackingController;
 use App\Http\Controllers\Fulfillment\FulfillmentWebController;
 use App\Http\Controllers\Fulfillment\LocalDeliveryController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\Manager\DashboardController as ManagerDashboardController;
+use App\Http\Controllers\Manager\PortfolioController as ManagerPortfolioController;
+use App\Http\Controllers\Messages\MessageController;
 use App\Http\Controllers\Orders\OrderController;
 use App\Http\Controllers\Orders\ParcelController;
 use App\Http\Controllers\Products\ProductController;
 use App\Http\Controllers\Products\ProductInventoryController;
 use App\Http\Controllers\Reports\ReportController;
+use App\Http\Controllers\Reviews\ReviewController;
 use App\Http\Controllers\Settlements\CourierSettlementController;
 use App\Http\Controllers\Stores\LightfunnelsConnectionController;
 use App\Http\Controllers\Stores\ShopifyConnectionController;
@@ -29,6 +33,7 @@ use App\Http\Controllers\Stores\StoreController;
 use App\Http\Controllers\Stores\StoreepConnectionController;
 use App\Http\Controllers\Stores\WooCommerceConnectionController;
 use App\Http\Controllers\Stores\YouCanConnectionController;
+use App\Http\Controllers\SuperAdmin\AccountManagerController as SuperAdminAccountManagerController;
 use App\Http\Controllers\SuperAdmin\BusinessController as SuperAdminBusinessController;
 use App\Http\Controllers\SuperAdmin\CourierController;
 use App\Http\Controllers\SuperAdmin\DashboardController as SuperAdminDashboardController;
@@ -76,6 +81,17 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'verifie
         Route::patch('/{business}/users/{user}/password', [SuperAdminBusinessController::class, 'resetUserPassword'])->name('users.password');
     });
 
+    // Account managers: platform staff, each with his businesses and pay.
+    Route::prefix('account-managers')->name('account-managers.')->group(function () {
+        Route::get('/', [SuperAdminAccountManagerController::class, 'index'])->name('index');
+        Route::get('/create', [SuperAdminAccountManagerController::class, 'create'])->name('create');
+        Route::post('/', [SuperAdminAccountManagerController::class, 'store'])->name('store');
+        Route::get('/{accountManager}/edit', [SuperAdminAccountManagerController::class, 'edit'])->name('edit');
+        Route::patch('/{accountManager}', [SuperAdminAccountManagerController::class, 'update'])->name('update');
+        Route::post('/{accountManager}/payout', [SuperAdminAccountManagerController::class, 'payOut'])->name('payout');
+        Route::post('/{accountManager}/salary', [SuperAdminAccountManagerController::class, 'recordSalary'])->name('salary');
+    });
+
     // E-commerce platforms and delivery couriers are edit-only: their slugs
     // key the EcomPlatform/Courier enums that resolve each integration's
     // service class, so rows are created in code, not from the panel.
@@ -106,6 +122,18 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'verifie
     });
 });
 
+// An account manager's own space: the businesses the super admin gave him,
+// the dashboard across them, their users' passwords, and what the platform
+// owes him. Opening a business sends him into the tenant app as its admin.
+Route::prefix('manager')->name('manager.')->middleware(['auth', 'verified', 'can:manage-portfolio'])->group(function () {
+    Route::get('/', [ManagerPortfolioController::class, 'index'])->name('home');
+    Route::get('/dashboard', [ManagerDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/commissions', [ManagerPortfolioController::class, 'commissions'])->name('commissions');
+    Route::post('/businesses/{business}/open', [ManagerPortfolioController::class, 'open'])->name('businesses.open');
+    Route::get('/businesses/{business}', [ManagerPortfolioController::class, 'show'])->name('businesses.show');
+    Route::post('/businesses/{business}/users/{user}/password', [ManagerPortfolioController::class, 'resetUserPassword'])->name('businesses.users.password');
+});
+
 // The dashboard is the app's default landing spot — it is what "/", a stale
 // bookmark, a shared link and Fortify's own fallback redirect all land on.
 // So it sits outside the tenant gate and forwards by role instead of
@@ -116,6 +144,10 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'verifie
 Route::middleware(['auth', 'verified'])->get('dashboard', function (Request $request, DashboardController $controller) {
     return match ($request->user()->role) {
         UserRole::SUPER_ADMIN => redirect()->route('super-admin.home'),
+        // With no business open there is no tenant dashboard to show.
+        UserRole::ACCOUNT_MANAGER => $request->user()->business_id === null
+            ? redirect()->route('manager.home')
+            : $controller->index($request),
         UserRole::FULFILMENT_AGENT => redirect()->route('fulfillment.index'),
         UserRole::DELIVERY_GUY => redirect()->route('delivery.index'),
         UserRole::CREATIVES_EDITOR => redirect()->route('creatives.index'),
@@ -293,6 +325,32 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
             Route::post('/image', [ProductController::class, 'uploadImage'])->name('image');
             Route::delete('/{product}', [ProductController::class, 'destroy'])->name('destroy');
         });
+    });
+
+    // Customer reviews: what happy customers sent, kept against each
+    // product as proof and as material for ads. Files are served through
+    // the controller, never from a public folder.
+    Route::prefix('reviews')->name('reviews.')->middleware('can:manage-reviews')->group(function () {
+        Route::get('/', [ReviewController::class, 'index'])->name('index');
+        Route::post('/', [ReviewController::class, 'store'])->name('store');
+        Route::get('/files/{reviewFile}', [ReviewController::class, 'file'])->name('files.show');
+        Route::patch('/{review}', [ReviewController::class, 'update'])->name('update');
+        Route::delete('/{review}', [ReviewController::class, 'destroy'])->name('destroy');
+    });
+
+    // Team messages. One page, then JSON: the page asks for news every
+    // few seconds. Writes are POST only (see lib/method-spoofing.ts).
+    // Photos are served through the controller, never from a public folder.
+    Route::prefix('messages')->name('messages.')->middleware('can:use-messages')->group(function () {
+        Route::get('/', [MessageController::class, 'index'])->name('index');
+        Route::get('/feed', [MessageController::class, 'feed'])->name('feed');
+        Route::get('/thread', [MessageController::class, 'thread'])->name('thread');
+        Route::get('/unread', [MessageController::class, 'unread'])->name('unread');
+        Route::get('/orders', [MessageController::class, 'orders'])->name('orders');
+        Route::post('/to/{recipient}', [MessageController::class, 'send'])->middleware('throttle:60,1')->name('send');
+        Route::post('/items/{message}/edit', [MessageController::class, 'edit'])->name('items.edit');
+        Route::post('/items/{message}/delete', [MessageController::class, 'destroy'])->name('items.delete');
+        Route::get('/items/{message}/image', [MessageController::class, 'image'])->name('items.image');
     });
 
     Route::prefix('customers')->name('customers.')->middleware('can:use-operations-app')->group(function () {

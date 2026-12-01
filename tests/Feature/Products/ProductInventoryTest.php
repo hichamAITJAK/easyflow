@@ -151,7 +151,8 @@ test('a product Shopify reports as ACTIVE is saved active', function () {
 test('a variant image is sent to the edit page as its stored path and read back as one URL', function () {
     $user = makeBusinessUser();
     $product = productWithVariants($user->business_id);
-    $variant = $product->variants()->firstOrFail();
+    // The one the edit page lists first (it orders by position).
+    $variant = $product->variants()->orderBy('position')->firstOrFail();
 
     $variant->update(['image' => 'variant-images/red.jpg']);
     expect($variant->fresh()->image)->toBe('/storage/variant-images/red.jpg');

@@ -41,6 +41,12 @@ class TwoFactorLoginResponse implements TwoFactorLoginResponseContract
             return redirect()->route('super-admin.businesses.index');
         }
 
+        if ($user->role === UserRole::ACCOUNT_MANAGER) {
+            $request->session()->forget('url.intended');
+
+            return redirect()->route('manager.home');
+        }
+
         // Likewise a fulfilment agent, whose only web surface is the scan
         // workspace — a stored intended URL would point at a page that
         // logs them straight back out.
