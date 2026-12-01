@@ -2076,6 +2076,7 @@
     "This removes the store's synced products and any commission rules or agent scopes limited to it. Past orders are kept, but they will no longer be linked to this store. This cannot be undone.": "Cela supprime les produits synchronisés de la boutique ainsi que les règles de commission ou périmètres d'agents qui lui sont limités. Les commandes passées sont conservées mais ne seront plus liées à cette boutique. Cette action est irréversible.",
     "This scan can no longer be undone.": "Ce scan ne peut plus être annulé.",
     "This store has no Shopify domain on record.": "Aucun domaine Shopify n'est enregistré pour cette boutique.",
+    "This store has no active products. Activate them in Products, or sync the store.": "Cette boutique n’a aucun produit actif. Activez-les dans Produits, ou synchronisez la boutique.",
     "This store is already connected to another account.": "Cette boutique est déjà connectée à un autre compte.",
     "This team name is reserved and cannot be used.": "This team name is reserved and cannot be used.",
     "This user is already a member of the team.": "This user is already a member of the team.",

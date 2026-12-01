@@ -123,3 +123,26 @@ test('a store sync leaves locally managed stock alone', function () {
 
     expect($variant->refresh()->inventory_quantity)->toBe(2);
 });
+
+test('a product Shopify reports as ACTIVE is saved active', function () {
+    $user = makeBusinessUser();
+    $platform = EcommercePlatform::firstOrCreate(['slug' => 'shopify'], ['name' => 'Shopify']);
+    $store = Store::create([
+        'business_id' => $user->business_id,
+        'platform_id' => $platform->id,
+        'name' => 'Shop',
+        'slug' => 'shop',
+        'connection_status' => 'connected',
+    ]);
+
+    // Shopify's GraphQL API writes the status in capitals.
+    $upsert = new ReflectionMethod(ProductSyncService::class, 'upsertProduct');
+    $sync = app(ProductSyncService::class);
+
+    foreach (['ACTIVE' => true, 'active' => true, 'DRAFT' => false, 'ARCHIVED' => false] as $status => $expected) {
+        $upsert->invoke($sync, $store, ['id' => 'p-'.$status, 'title' => $status, 'status' => $status]);
+
+        expect(Product::withoutGlobalScopes()->where('external_product_id', 'p-'.$status)->value('is_active'))
+            ->toBe($expected);
+    }
+});

@@ -194,8 +194,8 @@ test('the product picker lists only the products of the order\'s store, with the
 
     expect($names(['store_id' => $first->id]))->toBe(['Abaya'])
         ->and($names([]))->toBe(['Abaya', 'Hoodie', 'Manual'])
-        // A store with no product of its own offers the whole list.
-        ->and($names(['store_id' => $empty->id]))->toBe(['Abaya', 'Hoodie', 'Manual']);
+        // A store with no product saved offers nothing, never another store's.
+        ->and($names(['store_id' => $empty->id]))->toBe([]);
 
     $this->actingAs($admin)
         ->getJson(route('orders.products', ['store_id' => $first->id]))

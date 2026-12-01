@@ -69,9 +69,12 @@ class ProductSyncService
     {
         $variants = $data['variants'] ?? [];
         $price = $variants[0]['price'] ?? $data['price'] ?? null;
-        $isActive = isset($data['status'])
-            ? in_array($data['status'], ['active', true, 1], true)
-            : true;
+        // Shopify's GraphQL API says "ACTIVE" where its webhooks and the
+        // other platforms say "active": compared as written, every product
+        // loaded from Shopify was saved inactive.
+        $status = $data['status'] ?? null;
+        $isActive = $status === null
+            || in_array(is_string($status) ? strtolower($status) : $status, ['active', true, 1], true);
 
         $product = Product::updateOrCreate(
             [

@@ -902,9 +902,14 @@ export function OrderFormDialog({
                                                         />
                                                         <CommandList>
                                                             <CommandEmpty>
-                                                                {t(
-                                                                    'No results found.',
-                                                                )}
+                                                                {products.length ===
+                                                                    0 && storeId
+                                                                    ? t(
+                                                                          'This store has no active products. Activate them in Products, or sync the store.',
+                                                                      )
+                                                                    : t(
+                                                                          'No results found.',
+                                                                      )}
                                                             </CommandEmpty>
                                                             <CommandGroup>
                                                                 {productOptions.map(
