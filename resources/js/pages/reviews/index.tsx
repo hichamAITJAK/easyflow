@@ -56,6 +56,7 @@ import type {
     ReviewKind,
     ReviewLimits,
     ReviewProductOption,
+    ReviewStoreOption,
 } from '@/types/review';
 
 /** Select cannot hold an empty value: this stands for "no filter". */
@@ -93,6 +94,7 @@ export default function ReviewsIndex({
     counts,
     products,
     stores,
+    reviewStores,
     authors,
     limits,
 }: {
@@ -102,6 +104,8 @@ export default function ReviewsIndex({
     counts: Record<'all' | ReviewKind, number>;
     products: ReviewProductOption[];
     stores: { id: number; name: string }[];
+    /** The stores this person may add a review in: an agent's own. */
+    reviewStores: ReviewStoreOption[];
     authors: { id: number; name: string }[];
     limits: ReviewLimits;
 }) {
@@ -427,6 +431,7 @@ export default function ReviewsIndex({
                 open={adding}
                 onOpenChange={setAdding}
                 products={products}
+                stores={reviewStores}
                 initialProductId={
                     draft.product_id ? Number(draft.product_id) : null
                 }

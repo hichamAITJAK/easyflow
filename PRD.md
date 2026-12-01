@@ -95,6 +95,11 @@ into detailed use cases in section 6.
       customer agreed to be used in ads.
     - Confirmation agents and admins add and delete (`manage-reviews`).
       No approval step, no commission. Deleting removes the files too.
+    - Adding from the Reviews page asks for the store first, then lists
+      that store's products (plus the products added by hand, which
+      belong to no store). A confirmation agent is offered only the
+      stores assigned to him, and the server refuses a product outside
+      them unless it is a product of an order of his own.
     - Files live on the private disk under a random name and are served
       only through `ReviewController::file`, to the review's own business:
       a chat screenshot shows the customer's name, number and photo.

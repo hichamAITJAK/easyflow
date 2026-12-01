@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\AgentScope;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Review;
 use App\Models\ReviewFile;
@@ -253,4 +255,50 @@ test('the gallery filters by kind, product and words, and counts each kind', fun
             ->where('counts.text', 2)
             ->where('counts.screenshot', 1)
             ->where('products', fn ($products) => collect($products)->firstWhere('id', $serum->id)['reviews_count'] === 2));
+});
+
+test('a confirmer adds reviews only to the products of the stores assigned to him', function () {
+    $agent = confirmer();
+    $mine = makeStore($agent->business_id, ['name' => 'My store']);
+    $other = makeStore($agent->business_id, ['name' => 'Other store']);
+    AgentScope::create(['business_id' => $agent->business_id, 'user_id' => $agent->id, 'store_id' => $mine->id]);
+
+    $inMine = reviewProduct($agent->business_id, 'Hoodie');
+    $inMine->update(['store_id' => $mine->id]);
+    $inOther = reviewProduct($agent->business_id, 'Sneakers');
+    $inOther->update(['store_id' => $other->id]);
+    // Added by hand: it belongs to no store, so it comes with every store.
+    $byHand = reviewProduct($agent->business_id, 'Gift box');
+
+    // The popup is offered his store, and only what he may pick.
+    $this->actingAs($agent)->get(route('reviews.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('reviewStores', fn ($stores) => collect($stores)->pluck('id')->all() === [$mine->id])
+            ->where('products', fn ($products) => collect($products)->where('can_review', true)->pluck('id')->sort()->values()->all()
+                === collect([$inMine->id, $byHand->id])->sort()->values()->all()));
+
+    $save = fn (int $productId, array $extra = []) => $this->actingAs($agent)->post(route('reviews.store'), [
+        'product_id' => $productId,
+        'kind' => 'text',
+        'text' => 'Zwin bzaf',
+        ...$extra,
+    ], ['Accept' => 'application/json']);
+
+    $save($inMine->id)->assertCreated();
+    $save($byHand->id)->assertCreated();
+    $save($inOther->id)->assertStatus(422)->assertJsonValidationErrors('product_id');
+
+    // From an order of his own, the order's product is his to review.
+    $order = makeOrder($agent->business_id, ['assigned_agent_id' => $agent->id]);
+    OrderItem::create(['business_id' => $agent->business_id, 'order_id' => $order->id, 'product_id' => $inOther->id, 'product_name_snapshot' => 'Sneakers', 'quantity' => 1, 'unit_price' => 100]);
+
+    $save($inOther->id, ['order_id' => $order->id])->assertCreated();
+
+    // An admin has every store.
+    $admin = makeBusinessUser(['business_id' => $agent->business_id]);
+
+    $this->actingAs($admin)->get(route('reviews.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('reviewStores', fn ($stores) => count($stores) === 2)
+            ->where('products', fn ($products) => collect($products)->every(fn ($product) => $product['can_review'] === true)));
 });

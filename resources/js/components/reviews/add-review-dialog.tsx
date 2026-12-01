@@ -9,7 +9,7 @@ import {
     Upload,
     X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AudioPlayer, VideoPlayer } from '@/components/reviews/media-players';
 import { ProductThumb, ReviewCard } from '@/components/reviews/review-card';
 import {
@@ -56,6 +56,7 @@ import type {
     ReviewKind,
     ReviewLimits,
     ReviewProductOption,
+    ReviewStoreOption,
     ReviewSource,
 } from '@/types/review';
 
@@ -165,6 +166,7 @@ export function AddReviewDialog({
     open,
     onOpenChange,
     products,
+    stores,
     order = null,
     initialProductId,
     limits = DEFAULT_LIMITS,
@@ -175,6 +177,11 @@ export function AddReviewDialog({
     onOpenChange: (open: boolean) => void;
     /** Every product of the business; not needed when adding from an order. */
     products?: ReviewProductOption[];
+    /**
+     * The stores to choose from before a product: this person's own.
+     * Not needed when adding from an order.
+     */
+    stores?: ReviewStoreOption[];
     order?: ReviewOrderContext | null;
     initialProductId?: number | null;
     limits?: ReviewLimits;
@@ -232,6 +239,7 @@ export function AddReviewDialog({
                     <AddReviewForm
                         key={`${order?.id ?? 'none'}-${round}`}
                         products={order ? order.products : (products ?? [])}
+                        stores={order ? [] : (stores ?? [])}
                         order={order}
                         initialProductId={
                             keptProduct ?? initialProductId ?? null
@@ -265,6 +273,7 @@ export function AddReviewDialog({
 
 function AddReviewForm({
     products,
+    stores,
     order,
     initialProductId,
     limits,
@@ -275,6 +284,7 @@ function AddReviewForm({
     onView,
 }: {
     products: ReviewProductOption[];
+    stores: ReviewStoreOption[];
     order: ReviewOrderContext | null;
     initialProductId: number | null;
     limits: ReviewLimits;
@@ -287,16 +297,54 @@ function AddReviewForm({
     const { t } = useTranslation();
     const fileInput = useRef<HTMLInputElement>(null);
 
+    // Outside this person's stores, a product is not offered at all.
+    const pickable = useMemo(
+        () => products.filter((entry) => entry.can_review !== false),
+        [products],
+    );
+    // From the Reviews page the store comes first, then its products,
+    // as in the order form. An order already says which products.
+    const byStore = order === null && stores.length > 0;
+
     const [productId, setProductId] = useState<number | null>(() => {
         if (
             initialProductId &&
-            products.some((p) => p.id === initialProductId)
+            pickable.some((p) => p.id === initialProductId)
         ) {
             return initialProductId;
         }
 
-        return products.length === 1 ? products[0].id : null;
+        return !byStore && pickable.length === 1 ? pickable[0].id : null;
     });
+    const [storeId, setStoreId] = useState<number | null>(() => {
+        if (!byStore) {
+            return null;
+        }
+
+        const chosen = pickable.find((p) => p.id === initialProductId);
+
+        // The product already chosen says the store; a single store
+        // needs no choosing.
+        return (
+            chosen?.store_id ??
+            (chosen || stores.length === 1 ? stores[0].id : null)
+        );
+    });
+    // The chosen store's products, and the ones added by hand, which
+    // belong to no store.
+    const choices = useMemo(
+        () =>
+            !byStore
+                ? pickable
+                : storeId === null
+                  ? []
+                  : pickable.filter(
+                        (entry) =>
+                            entry.store_id === storeId ||
+                            entry.store_id == null,
+                    ),
+        [byStore, pickable, storeId],
+    );
     // An order with several products asks first which one this is about.
     const [picking, setPicking] = useState(
         order !== null && productId === null && products.length > 1,
@@ -325,7 +373,7 @@ function AddReviewForm({
         [],
     );
 
-    const product = products.find((entry) => entry.id === productId) ?? null;
+    const product = pickable.find((entry) => entry.id === productId) ?? null;
     const good = files.filter((entry) => entry.error === null);
     const refused = files.filter((entry) => entry.error !== null);
 
@@ -850,11 +898,53 @@ function AddReviewForm({
                 {/* ---------------- product ---------------- */}
                 <section>
                     <SectionTitle>{t('Product')}</SectionTitle>
+                    {byStore && stores.length > 1 && (
+                        <Select
+                            value={storeId === null ? '' : String(storeId)}
+                            disabled={saving}
+                            onValueChange={(value) => {
+                                const next = Number(value);
+
+                                setStoreId(next);
+
+                                // A product of the other store does not
+                                // follow; one added by hand does.
+                                if (
+                                    product &&
+                                    product.store_id != null &&
+                                    product.store_id !== next
+                                ) {
+                                    setProductId(null);
+                                }
+                            }}
+                        >
+                            <SelectTrigger
+                                aria-label={t('Store')}
+                                className="mb-2 h-11! w-full rounded-[10px] bg-card"
+                            >
+                                <SelectValue
+                                    placeholder={t('Choose a store')}
+                                />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {stores.map((entry) => (
+                                    <SelectItem
+                                        key={entry.id}
+                                        value={String(entry.id)}
+                                    >
+                                        {entry.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    )}
                     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
                         <PopoverTrigger asChild>
                             <button
                                 type="button"
-                                disabled={saving}
+                                disabled={
+                                    saving || (byStore && storeId === null)
+                                }
                                 aria-expanded={pickerOpen}
                                 className="flex min-h-[60px] w-full items-center gap-3 rounded-xl border bg-card px-3 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 aria-expanded:border-primary"
                             >
@@ -883,7 +973,7 @@ function AddReviewForm({
                                                     .join(' · ')}
                                             </span>
                                         </span>
-                                        {products.length > 1 && (
+                                        {choices.length > 1 && (
                                             <span className="font-bold text-primary">
                                                 {t('Change')}
                                             </span>
@@ -892,7 +982,9 @@ function AddReviewForm({
                                 ) : (
                                     <>
                                         <span className="flex-1 text-muted-foreground">
-                                            {t('Choose a product')}
+                                            {byStore && storeId === null
+                                                ? t('Choose a store first')
+                                                : t('Choose a product')}
                                         </span>
                                         <ChevronDown
                                             className="size-[18px] text-muted-foreground"
@@ -912,10 +1004,14 @@ function AddReviewForm({
                                 />
                                 <CommandList className="max-h-[260px]">
                                     <CommandEmpty>
-                                        {t('No product found.')}
+                                        {choices.length === 0
+                                            ? t(
+                                                  'This store has no products yet.',
+                                              )
+                                            : t('No product found.')}
                                     </CommandEmpty>
                                     <CommandGroup>
-                                        {products.map((entry) => (
+                                        {choices.map((entry) => (
                                             <CommandItem
                                                 key={entry.id}
                                                 value={`${entry.name} ${entry.store ?? ''} ${entry.id}`}

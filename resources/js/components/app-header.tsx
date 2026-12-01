@@ -17,6 +17,10 @@ import { getVisibleNavItems } from '@/config/nav-items';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useInitials } from '@/hooks/use-initials';
 import { useTranslation } from '@/hooks/use-translation';
+import {
+    useMessagesUnread,
+    useMessagesUnreadSync,
+} from '@/lib/messages-unread';
 import { cn, toUrl } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import type { BreadcrumbItem, PageProps } from '@/types';
@@ -62,6 +66,14 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
     const { isCurrentUrl } = useCurrentUrl();
     const mainNavItems = getVisibleNavItems(auth.user?.role);
     const activeNavItem = mainNavItems.find((item) => isCurrentUrl(item.href));
+
+    // Messages waiting, shown beside the Messages link on every page.
+    useMessagesUnreadSync(
+        mainNavItems.some((item) => item.badge === 'messages'),
+    );
+    const unread = useMessagesUnread();
+    const unreadLabel = unread > 99 ? '99+' : String(unread);
+    const messagesItem = mainNavItems.find((item) => item.badge === 'messages');
     const chip =
         auth.user?.role === 'confirmation_agent' ||
         auth.user?.role === 'fulfilment_agent' ||
@@ -97,6 +109,35 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
                     )}
 
                     <div className="ml-auto flex items-center gap-1">
+                        {/* On a phone the bottom bar scrolls and Messages
+                            sits past its edge: the count must not hide
+                            there, so it also lives up here. */}
+                        {messagesItem && (
+                            <Button
+                                asChild
+                                variant="ghost"
+                                size="icon"
+                                className="relative size-9 lg:hidden"
+                            >
+                                <Link href={messagesItem.href} prefetch>
+                                    {messagesItem.icon && (
+                                        <messagesItem.icon className="size-5 opacity-80" />
+                                    )}
+                                    <span className="sr-only">
+                                        {t('Messages')}
+                                    </span>
+                                    {unread > 0 && (
+                                        <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F2602F] px-1 text-[10px] leading-none font-bold text-white tabular-nums ring-2 ring-background">
+                                            {unreadLabel}
+                                            <span className="sr-only">
+                                                {' '}
+                                                {t('unread messages')}
+                                            </span>
+                                        </span>
+                                    )}
+                                </Link>
+                            </Button>
+                        )}
                         <LanguageDropdown />
                         <AppearanceDropdown />
                         <DropdownMenu>
@@ -157,6 +198,16 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
                                             <item.icon className="size-4 shrink-0" />
                                         )}
                                         {t(item.title)}
+                                        {item.badge === 'messages' &&
+                                            unread > 0 && (
+                                                <span className="flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-full bg-[#F2602F] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums">
+                                                    {unreadLabel}
+                                                    <span className="sr-only">
+                                                        {' '}
+                                                        {t('unread messages')}
+                                                    </span>
+                                                </span>
+                                            )}
                                     </TabsTrigger>
                                 ))}
                             </TabsList>
@@ -195,7 +246,21 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
                                     )}
                                 >
                                     {item.icon && (
-                                        <item.icon className="size-5" />
+                                        <span className="relative flex">
+                                            <item.icon className="size-5" />
+                                            {item.badge === 'messages' &&
+                                                unread > 0 && (
+                                                    <span className="absolute -top-1.5 left-3 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F2602F] px-1 text-[10px] leading-none font-bold text-white tabular-nums ring-2 ring-background">
+                                                        {unreadLabel}
+                                                        <span className="sr-only">
+                                                            {' '}
+                                                            {t(
+                                                                'unread messages',
+                                                            )}
+                                                        </span>
+                                                    </span>
+                                                )}
+                                        </span>
                                     )}
                                     <span
                                         className={cn(

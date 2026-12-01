@@ -43,9 +43,16 @@ export type ReviewProductOption = {
     id: number;
     name: string;
     thumbnail: string | null;
+    /** Null for a product added by hand: it comes with every store. */
+    store_id?: number | null;
     store: string | null;
     reviews_count?: number;
+    /** False when the product is outside this agent's stores. */
+    can_review?: boolean;
 };
+
+/** A store the "Add review" popup offers before its products. */
+export type ReviewStoreOption = { id: number; name: string };
 
 export type ReviewFilters = {
     search?: string;

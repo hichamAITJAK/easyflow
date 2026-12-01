@@ -3,20 +3,25 @@
 namespace App\Http\Controllers\Reviews;
 
 use App\Enums\ReviewKind;
+use App\Http\Controllers\Concerns\ScopesAgentAccess;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreReviewRequest;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\Review;
 use App\Models\ReviewFile;
 use App\Models\Store;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -30,11 +35,14 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class ReviewController extends Controller
 {
+    use ScopesAgentAccess;
+
     private const PER_PAGE = 24;
 
     public function index(Request $request): Response
     {
-        $businessId = $request->user()->business_id;
+        $user = $request->user();
+        $businessId = $user->business_id;
 
         $filters = [
             'search' => $request->string('search')->trim()->toString() ?: null,
@@ -75,6 +83,11 @@ class ReviewController extends Controller
         $byKind = Review::query()->selectRaw('kind, count(*) as total')->groupBy('kind')->pluck('total', 'kind');
         $byProduct = Review::query()->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
 
+        // An agent adds reviews to the products of his own stores only;
+        // null means no limit (the admin, or an agent with no scope).
+        $limited = $this->scopedStoreIds($user) !== null || $this->scopedProductIds($user) !== null;
+        $reviewable = $limited ? $this->reviewableProducts($user)->pluck('id')->flip() : null;
+
         return Inertia::render('reviews/index', [
             'reviews' => $reviews,
             'filters' => array_map(fn ($value) => $value === null ? null : (string) $value, $filters),
@@ -91,10 +104,15 @@ class ReviewController extends Controller
                     'id' => $product->id,
                     'name' => $product->name,
                     'thumbnail' => $product->thumbnail,
+                    'store_id' => $product->store_id,
                     'store' => $product->store?->name,
                     'reviews_count' => (int) ($byProduct[$product->id] ?? 0),
+                    // Whether the popup offers it to this person.
+                    'can_review' => $reviewable === null || isset($reviewable[$product->id]),
                 ]),
             'stores' => Store::where('business_id', $businessId)->orderBy('name')->get(['id', 'name']),
+            // The popup asks for the store first, then lists its products.
+            'reviewStores' => $this->reviewStores($user),
             // Only people who actually saved a review: the filter is "added by".
             'authors' => User::whereIn('id', Review::query()->whereNotNull('created_by')->distinct()->pluck('created_by'))
                 ->orderBy('name')
@@ -113,6 +131,8 @@ class ReviewController extends Controller
         $data = $request->validated();
         $kind = ReviewKind::from($data['kind']);
         $stored = [];
+
+        $this->refuseProductOutsideScope($user, (int) $data['product_id'], $data['order_id'] ?? null);
 
         try {
             $review = DB::transaction(function () use ($request, $user, $data, $kind, &$stored) {
@@ -241,6 +261,74 @@ class ReviewController extends Controller
         }
 
         return response()->file($disk->path($reviewFile->path), $headers);
+    }
+
+    /**
+     * The products this person may add a review to. An agent limited to
+     * some stores or products gets those, plus the products added by
+     * hand: they belong to no store, so they come with every store (the
+     * same rule as the order form).
+     *
+     * @return Builder<Product>
+     */
+    private function reviewableProducts(User $user): Builder
+    {
+        $storeIds = $this->scopedStoreIds($user);
+        $productIds = $this->scopedProductIds($user);
+        $query = Product::query()->where('business_id', $user->business_id);
+
+        if ($storeIds === null && $productIds === null) {
+            return $query;
+        }
+
+        return $query->where(fn (Builder $query) => $query
+            ->whereNull('store_id')
+            ->when($storeIds !== null, fn (Builder $query) => $query->orWhereIn('store_id', $storeIds))
+            ->when($productIds !== null, fn (Builder $query) => $query->orWhereIn('id', $productIds)));
+    }
+
+    /**
+     * The stores the popup offers: the agent's own, or all of them.
+     *
+     * @return Collection<int, Store>
+     */
+    private function reviewStores(User $user)
+    {
+        $storeIds = $this->scopedStoreIds($user);
+        $productIds = $this->scopedProductIds($user);
+        $stores = Store::where('business_id', $user->business_id)->orderBy('name');
+
+        if ($storeIds !== null || $productIds !== null) {
+            // An agent given single products sees the stores they are in.
+            $fromProducts = $productIds !== null
+                ? Product::whereIn('id', $productIds)->whereNotNull('store_id')->pluck('store_id')->all()
+                : [];
+
+            $stores->whereIn('id', array_unique([...($storeIds ?? []), ...$fromProducts]));
+        }
+
+        return $stores->get(['id', 'name']);
+    }
+
+    /**
+     * An agent cannot add a review to a product outside his stores,
+     * unless it is a product of an order of his own.
+     */
+    private function refuseProductOutsideScope(User $user, int $productId, mixed $orderId): void
+    {
+        if (! $this->isScopedAgent($user) || $this->reviewableProducts($user)->whereKey($productId)->exists()) {
+            return;
+        }
+
+        $order = $orderId ? Order::find($orderId) : null;
+
+        if ($order !== null && $this->canViewOrder($user, $order) && $order->items()->where('product_id', $productId)->exists()) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'product_id' => __('This product is not in one of your stores.'),
+        ]);
     }
 
     /**
