@@ -1,7 +1,9 @@
 <?php
 
+use App\Models\EcommercePlatform;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Store;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -158,4 +160,44 @@ test('a manually created order rejects a variant belonging to another business',
     ]);
 
     $response->assertSessionHasErrors('items.0.product_variant_id');
+});
+
+test('the product picker lists only the products of the order\'s store, with their image', function () {
+    $admin = makeBusinessUser();
+    $platform = EcommercePlatform::firstOrCreate(['slug' => 'shopify'], ['name' => 'Shopify']);
+    $store = fn (string $name) => Store::create([
+        'business_id' => $admin->business_id,
+        'platform_id' => $platform->id,
+        'name' => $name,
+        'slug' => strtolower($name),
+        'connection_status' => 'connected',
+    ]);
+    $first = $store('First');
+    $second = $store('Second');
+    $empty = $store('Empty');
+
+    $product = fn (string $name, ?int $storeId) => Product::create([
+        'business_id' => $admin->business_id,
+        'store_id' => $storeId,
+        'name' => $name,
+        'price' => 100,
+        'is_active' => true,
+        'thumbnail' => 'https://example.com/'.$name.'.jpg',
+    ]);
+    $product('Abaya', $first->id);
+    $product('Hoodie', $second->id);
+    $product('Manual', null);
+
+    $names = fn (array $query) => collect(
+        $this->actingAs($admin)->getJson(route('orders.products', $query))->assertOk()->json('products')
+    )->pluck('name')->all();
+
+    expect($names(['store_id' => $first->id]))->toBe(['Abaya'])
+        ->and($names([]))->toBe(['Abaya', 'Hoodie', 'Manual'])
+        // A store with no product of its own offers the whole list.
+        ->and($names(['store_id' => $empty->id]))->toBe(['Abaya', 'Hoodie', 'Manual']);
+
+    $this->actingAs($admin)
+        ->getJson(route('orders.products', ['store_id' => $first->id]))
+        ->assertJsonPath('products.0.thumbnail', 'https://example.com/Abaya.jpg');
 });

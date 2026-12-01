@@ -31,20 +31,18 @@ import { useTranslation } from '@/hooks/use-translation';
 import { deliveryStatusLabels } from '@/lib/order-status';
 import { dashboard } from '@/routes';
 import { index as parcelsIndex } from '@/routes/parcels';
-import type {
-    DeliveryAccount,
-    Order,
-    Paginated,
-    ParcelFilters,
-} from '@/types';
+import type { DeliveryAccount, Order, Paginated, ParcelFilters } from '@/types';
 import { createColumns } from './columns';
 
 const NONE = '__none__';
+/** The courier filter's entry for the business's own delivery guys. */
+const OWN_DELIVERY = 'own';
 
 const FILTER_KEYS: (keyof ParcelFilters)[] = [
     'search',
     'delivery_status',
     'delivery_account_ids',
+    'own_delivery',
     'date_from',
     'date_to',
 ];
@@ -53,19 +51,25 @@ export default function ParcelsIndex({
     parcels,
     filters,
     deliveryAccounts,
+    hasOwnDelivery,
 }: {
     parcels: Paginated<Order>;
     filters: ParcelFilters;
     deliveryAccounts: DeliveryAccount[];
+    /** The business has delivery guys of its own. */
+    hasOwnDelivery: boolean;
 }) {
     const { t } = useTranslation();
 
     const { draft, updateFilters, resetFilters, hasActiveFilters } =
         useTableFilters(parcelsIndex().url, filters, FILTER_KEYS);
 
-    const selectedCouriers = draft.delivery_account_ids
-        ? draft.delivery_account_ids.split(',')
-        : [];
+    const selectedCouriers = [
+        ...(draft.delivery_account_ids
+            ? draft.delivery_account_ids.split(',')
+            : []),
+        ...(draft.own_delivery ? [OWN_DELIVERY] : []),
+    ];
 
     const [search, setSearch] = useState(filters.search ?? '');
     const debouncedSearch = useDebouncedValue(search, 300);
@@ -119,7 +123,9 @@ export default function ParcelsIndex({
             <div className="space-y-6 p-4">
                 <Heading
                     title={t('Parcels')}
-                    description={t('Track parcels registered with your delivery couriers.')}
+                    description={t(
+                        'Track parcels registered with your delivery couriers.',
+                    )}
                 />
 
                 <DataTableCard>
@@ -136,7 +142,9 @@ export default function ParcelsIndex({
                                 }
                             >
                                 <SelectTrigger className="w-48">
-                                    <SelectValue placeholder={t('All statuses')} />
+                                    <SelectValue
+                                        placeholder={t('All statuses')}
+                                    />
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value={NONE}>
@@ -163,21 +171,40 @@ export default function ParcelsIndex({
                             <MultiCombobox
                                 id="parcels-courier-filter"
                                 className="w-56"
-                                options={deliveryAccounts.map((account) => ({
-                                    value: String(account.id),
-                                    label: account.courier?.name
-                                        ? `${account.courier.name} — ${account.label}`
-                                        : account.label,
-                                }))}
+                                options={[
+                                    ...deliveryAccounts.map((account) => ({
+                                        value: String(account.id),
+                                        label: account.courier?.name
+                                            ? `${account.courier.name} — ${account.label}`
+                                            : account.label,
+                                    })),
+                                    ...(hasOwnDelivery
+                                        ? [
+                                              {
+                                                  value: OWN_DELIVERY,
+                                                  label: t('Own delivery'),
+                                              },
+                                          ]
+                                        : []),
+                                ]}
                                 value={selectedCouriers}
-                                onChange={(next) =>
+                                onChange={(next) => {
+                                    const accounts = next.filter(
+                                        (value) => value !== OWN_DELIVERY,
+                                    );
+
                                     updateFilters({
                                         delivery_account_ids:
-                                            next.length > 0
-                                                ? next.join(',')
+                                            accounts.length > 0
+                                                ? accounts.join(',')
                                                 : undefined,
-                                    })
-                                }
+                                        own_delivery: next.includes(
+                                            OWN_DELIVERY,
+                                        )
+                                            ? '1'
+                                            : undefined,
+                                    });
+                                }}
                                 placeholder={t('All couriers')}
                                 searchPlaceholder="Search couriers…"
                                 emptyMessage={t('No couriers found.')}
@@ -226,7 +253,9 @@ export default function ParcelsIndex({
                     <DataTableCardToolbar>
                         <Input
                             className="max-w-sm"
-                            placeholder={t('Search by reference, tracking number, or exact phone…')}
+                            placeholder={t(
+                                'Search by reference, tracking number, or exact phone…',
+                            )}
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
                         />
@@ -237,7 +266,9 @@ export default function ParcelsIndex({
                         <DataTable
                             table={table}
                             columnCount={columns.length}
-                            emptyMessage={t('No parcels yet. Parcels appear here once an order is shipped with a courier.')}
+                            emptyMessage={t(
+                                'No parcels yet. Parcels appear here once an order is shipped with a courier.',
+                            )}
                         />
                     </DataTableCardTable>
 

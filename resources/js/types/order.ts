@@ -247,6 +247,8 @@ export type ParcelFilters = {
     delivery_status?: string;
     /** Comma-separated delivery account ids — query-string friendly. */
     delivery_account_ids?: string;
+    /** '1' when the parcels of the business's own delivery guys are wanted. */
+    own_delivery?: string;
     date_from?: string;
     date_to?: string;
 };

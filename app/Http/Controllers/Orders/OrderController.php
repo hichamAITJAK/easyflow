@@ -614,14 +614,25 @@ class OrderController extends Controller
     public function products(Request $request): JsonResponse
     {
         $search = $request->string('search')->trim()->toString();
+        $businessId = $request->user()->business_id;
 
-        $products = Product::where('business_id', $request->user()->business_id)
-            ->where('is_active', true)
+        $active = fn () => Product::where('business_id', $businessId)->where('is_active', true);
+
+        // An order that came from a store is offered that store's products
+        // only: the same name can exist in two stores, and picking the
+        // other store's copy would move the wrong stock. A store with no
+        // product of its own falls back to the whole list rather than
+        // leaving the picker empty.
+        $storeId = $request->integer('store_id');
+        $ofStore = $storeId > 0 && $active()->where('store_id', $storeId)->exists();
+
+        $products = $active()
+            ->when($ofStore, fn ($query) => $query->where('store_id', $storeId))
             ->when($search !== '', fn ($query) => $query->where('name', 'like', "%{$search}%"))
             ->with('variants.optionValues.option')
             ->orderBy('name')
-            ->limit(50)
-            ->get(['id', 'name', 'price', 'inventory_quantity'])
+            ->limit(200)
+            ->get(['id', 'name', 'price', 'inventory_quantity', 'thumbnail'])
             ->map(fn (Product $product) => $this->mapProductForPicker($product));
 
         return response()->json(['products' => $products]);
@@ -643,6 +654,7 @@ class OrderController extends Controller
             'id' => $product->id,
             'name' => $product->name,
             'price' => $product->price,
+            'thumbnail' => $product->thumbnail,
             // Only consulted for products with no variants; a variant's own
             // stock wins whenever one is chosen.
             'inventory_quantity' => $product->inventory_quantity,

@@ -78,3 +78,40 @@ test('a fulfilment agent sees the business parcels, narrowed by store grants', f
         ->get(route('parcels.index'))
         ->assertInertia(fn ($page) => $page->has('parcels.data', 1)->etc());
 });
+
+test('the courier filter can ask for own delivery, alone or with courier accounts', function () {
+    $admin = makeBusinessUser();
+    $guy = makeBusinessUser(['role' => UserRole::DELIVERY_GUY, 'business_id' => $admin->business_id]);
+    $courier = DeliveryCourrier::create(['name' => 'Sendit', 'slug' => Courier::SENDIT->value]);
+    $account = DeliveryAccount::create([
+        'business_id' => $admin->business_id,
+        'courier_id' => $courier->id,
+        'label' => 'Main',
+        'api_credentials' => 'token',
+        'status' => 'active',
+    ]);
+    $other = DeliveryAccount::create([
+        'business_id' => $admin->business_id,
+        'courier_id' => $courier->id,
+        'label' => 'Second',
+        'api_credentials' => 'token',
+        'status' => 'active',
+    ]);
+
+    makeOrder($admin->business_id, ['reference' => 'ORD-OWN', 'delivery_guy_id' => $guy->id, 'courier_tracking_number' => 'LOC-1']);
+    makeOrder($admin->business_id, ['reference' => 'ORD-MAIN', 'delivery_account_id' => $account->id, 'courier_tracking_number' => 'TRK-1']);
+    makeOrder($admin->business_id, ['reference' => 'ORD-SECOND', 'delivery_account_id' => $other->id, 'courier_tracking_number' => 'TRK-2']);
+
+    $references = fn (array $query) => collect(
+        $this->actingAs($admin)->get(route('parcels.index', $query))->viewData('page')['props']['parcels']['data']
+    )->pluck('reference')->sort()->values()->all();
+
+    expect($references([]))->toBe(['ORD-MAIN', 'ORD-OWN', 'ORD-SECOND'])
+        ->and($references(['own_delivery' => 1]))->toBe(['ORD-OWN'])
+        ->and($references(['own_delivery' => 1, 'delivery_account_ids' => $account->id]))->toBe(['ORD-MAIN', 'ORD-OWN'])
+        ->and($references(['delivery_account_ids' => $account->id]))->toBe(['ORD-MAIN']);
+
+    $this->actingAs($admin)
+        ->get(route('parcels.index', ['own_delivery' => 1]))
+        ->assertInertia(fn ($page) => $page->where('hasOwnDelivery', true)->where('filters.own_delivery', '1')->etc());
+});

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import OrderController from '@/actions/App/Http/Controllers/Orders/OrderController';
 import InputError from '@/components/input-error';
 import { AddressAutocomplete } from '@/components/ui/address-autocomplete';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
     Command,
@@ -42,7 +43,11 @@ import { cn } from '@/lib/utils';
 import orderRoutes from '@/routes/orders';
 import type { Order, OrderItem, OrderSource } from '@/types';
 
-type ProductComboboxOption = { value: string; label: string };
+type ProductComboboxOption = {
+    value: string;
+    label: string;
+    thumbnail: string | null;
+};
 
 type VariantOption = {
     id: number;
@@ -58,6 +63,7 @@ type ProductOption = {
     id: number;
     name: string;
     price: string | null;
+    thumbnail: string | null;
     /** Used only when the product has no variants. */
     inventory_quantity: number | null;
     variants: VariantOption[];
@@ -240,7 +246,10 @@ export function OrderFormDialog({
     const [orderSource, setOrderSource] = useState<string>('');
     const [storeId, setStoreId] = useState<string>('');
     const [products, setProducts] = useState<ProductOption[]>([]);
-    const [loadingProducts, setLoadingProducts] = useState(false);
+    // The store the loaded product list belongs to ('' for every store);
+    // null until a first list arrives. Loading is read off it, so a store
+    // change shows as loading without a state write in the effect.
+    const [productsStore, setProductsStore] = useState<string | null>(null);
     const [items, setItems] = useState<LineItem[]>([]);
     const [totalAmount, setTotalAmount] = useState('0');
     const [notes, setNotes] = useState('');
@@ -251,11 +260,14 @@ export function OrderFormDialog({
         string | null
     >(null);
 
+    const loadingProducts = open && productsStore !== storeId;
+
     const productOptions: ProductComboboxOption[] = useMemo(
         () =>
             products.map((product) => ({
                 value: String(product.id),
                 label: product.name,
+                thumbnail: product.thumbnail,
             })),
         [products],
     );
@@ -323,20 +335,45 @@ export function OrderFormDialog({
         // trusts the caller's total rather than silently recalculating it.
         setTotalManuallyEdited(isEditing);
         setErrors({});
-
-        setLoadingProducts(true);
-
-        fetch(orderRoutes.products().url, {
-            headers: { Accept: 'application/json' },
-        })
-            .then((response) => (response.ok ? response.json() : null))
-            .then((data: { products: ProductOption[] } | null) => {
-                setProducts(data?.products ?? []);
-            })
-            .catch(() => setProducts([]))
-            .finally(() => setLoadingProducts(false));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, order]);
+
+    // The picker lists the products of the order's store, and follows the
+    // store field when it changes. With no store, every product is offered.
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+
+        let cancelled = false;
+
+        fetch(
+            orderRoutes.products(
+                storeId ? { query: { store_id: storeId } } : undefined,
+            ).url,
+            { headers: { Accept: 'application/json' } },
+        )
+            .then((response) => (response.ok ? response.json() : null))
+            .then((data: { products: ProductOption[] } | null) => {
+                if (!cancelled) {
+                    setProducts(data?.products ?? []);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setProducts([]);
+                }
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setProductsStore(storeId);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [open, storeId]);
 
     // Every user-driven change to the lines goes through here so the total
     // starts following the items again — including on an existing order,
@@ -806,24 +843,53 @@ export function OrderFormDialog({
                                                         }
                                                         className="w-full justify-between font-normal"
                                                     >
-                                                        {item.product_id
-                                                            ? (productOptions.find(
-                                                                  (option) =>
-                                                                      option.value ===
-                                                                      String(
-                                                                          item.product_id,
-                                                                      ),
-                                                              )?.label ??
-                                                              item.product_name)
-                                                            : item.product_name
-                                                              ? item.product_name
-                                                              : loadingProducts
-                                                                ? t(
-                                                                      'Loading products…',
-                                                                  )
-                                                                : t(
-                                                                      'Select a product',
-                                                                  )}
+                                                        <span className="flex min-w-0 items-center gap-2">
+                                                            {(item.product_id ||
+                                                                item.product_name) && (
+                                                                <ProductThumb
+                                                                    small
+                                                                    src={
+                                                                        productOptions.find(
+                                                                            (
+                                                                                option,
+                                                                            ) =>
+                                                                                option.value ===
+                                                                                String(
+                                                                                    item.product_id,
+                                                                                ),
+                                                                        )
+                                                                            ?.thumbnail ??
+                                                                        null
+                                                                    }
+                                                                    name={
+                                                                        item.product_name
+                                                                    }
+                                                                />
+                                                            )}
+                                                            <span className="truncate">
+                                                                {item.product_id
+                                                                    ? (productOptions.find(
+                                                                          (
+                                                                              option,
+                                                                          ) =>
+                                                                              option.value ===
+                                                                              String(
+                                                                                  item.product_id,
+                                                                              ),
+                                                                      )
+                                                                          ?.label ??
+                                                                      item.product_name)
+                                                                    : item.product_name
+                                                                      ? item.product_name
+                                                                      : loadingProducts
+                                                                        ? t(
+                                                                              'Loading products…',
+                                                                          )
+                                                                        : t(
+                                                                              'Select a product',
+                                                                          )}
+                                                            </span>
+                                                        </span>
                                                         <ChevronsUpDown className="opacity-50" />
                                                     </Button>
                                                 </PopoverTrigger>
@@ -874,9 +940,19 @@ export function OrderFormDialog({
                                                                                         : 'opacity-0',
                                                                                 )}
                                                                             />
-                                                                            {
-                                                                                option.label
-                                                                            }
+                                                                            <ProductThumb
+                                                                                src={
+                                                                                    option.thumbnail
+                                                                                }
+                                                                                name={
+                                                                                    option.label
+                                                                                }
+                                                                            />
+                                                                            <span className="min-w-0 flex-1 truncate">
+                                                                                {
+                                                                                    option.label
+                                                                                }
+                                                                            </span>
                                                                         </CommandItem>
                                                                     ),
                                                                 )}
@@ -1221,5 +1297,35 @@ export function OrderFormDialog({
                 </form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** A product's picture, or its first letters when it has none. */
+function ProductThumb({
+    src,
+    name,
+    small = false,
+}: {
+    src: string | null;
+    name: string;
+    /** Inside the picker's button, which is only 36px tall. */
+    small?: boolean;
+}) {
+    return (
+        <Avatar
+            className={cn(
+                'flex-none rounded-md border',
+                small ? 'size-6' : 'size-8',
+            )}
+        >
+            <AvatarImage
+                src={src ?? undefined}
+                alt=""
+                className="object-cover"
+            />
+            <AvatarFallback className="rounded-md text-[10px] font-semibold">
+                {name.slice(0, 2).toUpperCase()}
+            </AvatarFallback>
+        </Avatar>
     );
 }
