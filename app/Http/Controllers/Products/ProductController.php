@@ -134,7 +134,9 @@ class ProductController extends Controller
             ->map(fn (ProductVariant $variant) => [
                 'id' => $variant->id,
                 'sku' => $variant->sku,
-                'image' => $variant->image,
+                // The stored path, not the public URL: the editor resolves it
+                // itself and sends the same value back when the form is saved.
+                'image' => $variant->getRawOriginal('image'),
                 'price' => $variant->price,
                 'inventory_quantity' => $variant->inventory_quantity,
                 'is_available' => $variant->is_available,

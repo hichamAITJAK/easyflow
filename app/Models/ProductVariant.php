@@ -90,7 +90,9 @@ class ProductVariant extends Model
             get: fn (?string $value) => match (true) {
                 $value === null => null,
                 str_starts_with($value, 'http://'), str_starts_with($value, 'https://') => $value,
-                default => '/storage/'.$value,
+                // An older edit page saved the URL back as the path, adding
+                // one more prefix on every save: read through them all.
+                default => '/storage/'.preg_replace('#^/+(storage/+)+#', '', $value),
             },
         );
     }

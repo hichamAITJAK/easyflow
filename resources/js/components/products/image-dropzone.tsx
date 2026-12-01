@@ -89,7 +89,8 @@ export function ImageDropzone({
             ? null
             : value.startsWith('http://') || value.startsWith('https://')
               ? value
-              : `/storage/${value}`);
+              : // A stored path, with any prefix an older save left on it.
+                `/storage/${value.replace(/^\/+(storage\/+)+/, '')}`);
 
     const isLg = size === 'lg';
 

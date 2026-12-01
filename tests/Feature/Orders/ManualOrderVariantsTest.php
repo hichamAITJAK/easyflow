@@ -192,10 +192,11 @@ test('the product picker lists only the products of the order\'s store, with the
         $this->actingAs($admin)->getJson(route('orders.products', $query))->assertOk()->json('products')
     )->pluck('name')->all();
 
-    expect($names(['store_id' => $first->id]))->toBe(['Abaya'])
+    // A product added by hand belongs to no store: it comes with each one.
+    expect($names(['store_id' => $first->id]))->toBe(['Abaya', 'Manual'])
         ->and($names([]))->toBe(['Abaya', 'Hoodie', 'Manual'])
-        // A store with no product saved offers nothing, never another store's.
-        ->and($names(['store_id' => $empty->id]))->toBe([]);
+        // A store with no product saved never offers another store's.
+        ->and($names(['store_id' => $empty->id]))->toBe(['Manual']);
 
     $this->actingAs($admin)
         ->getJson(route('orders.products', ['store_id' => $first->id]))

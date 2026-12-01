@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Store;
 use App\Services\Operations\Products\ProductSyncService;
+use App\Services\Operations\Products\ProductVariantWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 
@@ -145,4 +146,33 @@ test('a product Shopify reports as ACTIVE is saved active', function () {
         expect(Product::withoutGlobalScopes()->where('external_product_id', 'p-'.$status)->value('is_active'))
             ->toBe($expected);
     }
+});
+
+test('a variant image is sent to the edit page as its stored path and read back as one URL', function () {
+    $user = makeBusinessUser();
+    $product = productWithVariants($user->business_id);
+    $variant = $product->variants()->firstOrFail();
+
+    $variant->update(['image' => 'variant-images/red.jpg']);
+    expect($variant->fresh()->image)->toBe('/storage/variant-images/red.jpg');
+
+    // The editor receives the bare path: it adds the prefix itself, and a
+    // URL here would be prefixed twice and saved back that way.
+    $this->actingAs($user)
+        ->getJson(route('products.variants', $product))
+        ->assertOk()
+        ->assertJsonPath('variants.0.image', 'variant-images/red.jpg');
+
+    // A value an older edit page saved with its prefix, once or many times,
+    // still reads as one URL.
+    $variant->update(['image' => '/storage//storage/variant-images/red.jpg']);
+    expect($variant->fresh()->image)->toBe('/storage/variant-images/red.jpg');
+
+    // Saving the product again stores the bare path, whatever came in.
+    $clean = new ReflectionMethod(ProductVariantWriter::class, 'imagePath');
+
+    expect($clean->invoke(null, '/storage//storage/variant-images/red.jpg'))->toBe('variant-images/red.jpg')
+        ->and($clean->invoke(null, 'variant-images/red.jpg'))->toBe('variant-images/red.jpg')
+        ->and($clean->invoke(null, 'https://cdn.example.com/red.jpg'))->toBe('https://cdn.example.com/red.jpg')
+        ->and($clean->invoke(null, ''))->toBeNull();
 });

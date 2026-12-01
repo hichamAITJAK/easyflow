@@ -618,13 +618,15 @@ class OrderController extends Controller
 
         // An order that came from a store is offered that store's products
         // only: the same name can exist in two stores, and picking the
-        // other store's copy would move the wrong stock. A store with no
-        // product saved yet lists nothing; the form says to sync it.
+        // other store's copy would move the wrong stock. Products added by
+        // hand belong to no store, so they are offered with every store.
         $storeId = $request->integer('store_id');
 
         $products = Product::where('business_id', $businessId)
             ->where('is_active', true)
-            ->when($storeId > 0, fn ($query) => $query->where('store_id', $storeId))
+            ->when($storeId > 0, fn ($query) => $query->where(fn ($owner) => $owner
+                ->where('store_id', $storeId)
+                ->orWhereNull('store_id')))
             ->when($search !== '', fn ($query) => $query->where('name', 'like', "%{$search}%"))
             ->with('variants.optionValues.option')
             ->orderBy('name')

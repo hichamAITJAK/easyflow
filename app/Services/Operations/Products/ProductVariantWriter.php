@@ -113,7 +113,7 @@ class ProductVariantWriter
             $attributes = [
                 'business_id' => $product->business_id,
                 'sku' => $data['sku'] ?? null,
-                'image' => $data['image'] ?? null,
+                'image' => self::imagePath($data['image'] ?? null),
                 'price' => $data['price'] ?? null,
                 'inventory_quantity' => $data['inventory_quantity'] ?? null,
                 'is_available' => $data['is_available'] ?? true,
@@ -148,5 +148,20 @@ class ProductVariantWriter
         sort($valueIds);
 
         return implode('-', $valueIds);
+    }
+
+    /**
+     * The value to store for a variant image: the bare path on the public
+     * disk, or an outside URL untouched. A path that arrives carrying its
+     * "/storage/" prefix (a URL sent back by mistake) loses it, however
+     * many times it was added.
+     */
+    private static function imagePath(?string $image): ?string
+    {
+        if ($image === null || trim($image) === '') {
+            return null;
+        }
+
+        return preg_replace('#^/+(storage/+)+#', '', $image);
     }
 }
