@@ -186,11 +186,12 @@ class AppServiceProvider extends ServiceProvider
             true,
         ));
 
-        // Team messages: the business's own people and the account manager
-        // working in it. Creatives editors and the super admin are not in.
+        // Messages: the business's own people, the account manager and the
+        // super admin. Creatives editors are not in. Who talks to whom is
+        // TeamChat's to say.
         Gate::define('use-messages', fn (User $user): bool => in_array(
             $user->role,
-            [UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CONFIRMATION_AGENT, UserRole::FULFILMENT_AGENT, UserRole::DELIVERY_GUY],
+            [UserRole::SUPER_ADMIN, UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CONFIRMATION_AGENT, UserRole::FULFILMENT_AGENT, UserRole::DELIVERY_GUY],
             true,
         ));
 

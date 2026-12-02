@@ -40,7 +40,7 @@ class MessageImage
     /**
      * @return array{image_path: string, image_mime: string, image_size: int, image_width: int, image_height: int}
      */
-    public function store(UploadedFile $file, int $businessId): array
+    public function store(UploadedFile $file, ?int $businessId): array
     {
         $info = @getimagesize($file->getRealPath());
 
@@ -54,7 +54,10 @@ class MessageImage
         [$extension, $mime] = self::TYPES[$type];
 
         // A random name: nothing about the sender or the order in the path.
-        $path = "messages/{$businessId}/".Str::uuid().'.'.$extension;
+        // A conversation of no business (super admin and account manager)
+        // keeps its photos in a folder of its own.
+        $folder = $businessId ?? 'platform';
+        $path = "messages/{$folder}/".Str::uuid().'.'.$extension;
         $disk = Storage::disk(Message::DISK);
 
         $shrunk = max($width, $height) > self::MAX_SIDE ? $this->shrink($file->getRealPath(), $type, $width, $height) : null;

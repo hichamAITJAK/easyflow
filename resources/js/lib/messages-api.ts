@@ -106,6 +106,14 @@ async function call<T>(
     throw new MessagesApiError(message, response.status);
 }
 
+/**
+ * A page outside a business (the account manager's own menu, the super
+ * admin's) lists conversations of every business: it says so on each
+ * call, and the server answers for all of them.
+ */
+const wideQuery = (wide: boolean): Record<string, number> =>
+    wide ? { wide: 1 } : {};
+
 function targetQuery(target: ChatTarget | null): Record<string, number> {
     if (!target) {
         return {};
@@ -118,12 +126,17 @@ function targetQuery(target: ChatTarget | null): Record<string, number> {
 
 export function fetchThread(
     target: ChatTarget,
+    wide: boolean,
     before?: number,
     signal?: AbortSignal,
 ): Promise<ChatThread> {
     return call<ChatThread>(
         thread.url({
-            query: { ...targetQuery(target), ...(before ? { before } : {}) },
+            query: {
+                ...targetQuery(target),
+                ...wideQuery(wide),
+                ...(before ? { before } : {}),
+            },
         }),
         { signal },
     );
@@ -132,6 +145,7 @@ export function fetchThread(
 export function fetchFeed(
     params: {
         scope: 'mine' | 'team';
+        wide: boolean;
         search: string;
         target: ChatTarget | null;
         after: number;
@@ -144,6 +158,7 @@ export function fetchFeed(
         feed.url({
             query: {
                 scope: params.scope,
+                ...wideQuery(params.wide),
                 ...(params.search ? { search: params.search } : {}),
                 ...targetQuery(params.target),
                 ...(params.target ? { after: params.after } : {}),
@@ -165,6 +180,7 @@ export function sendMessage(
         orderId: number | null;
         replyToId: number | null;
     },
+    wide: boolean,
 ): Promise<{ message: ChatMessage; conversation: ChatConversation }> {
     const form = new FormData();
 
@@ -184,7 +200,9 @@ export function sendMessage(
         form.append('reply_to_id', String(payload.replyToId));
     }
 
-    return call(send.url(recipientId), { body: form });
+    return call(send.url(recipientId, { query: wideQuery(wide) }), {
+        body: form,
+    });
 }
 
 export function editMessage(

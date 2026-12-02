@@ -7,6 +7,7 @@ import type { ChatPerson } from '@/types/message';
 
 /** Role names as a conversation shows them. English keys, translated. */
 export const CHAT_ROLE_LABELS: Partial<Record<UserRole, string>> = {
+    super_admin: 'Super admin',
     admin: 'Admin',
     account_manager: 'Account manager',
     confirmation_agent: 'Confirmation',
@@ -16,6 +17,7 @@ export const CHAT_ROLE_LABELS: Partial<Record<UserRole, string>> = {
 
 /** The order people are grouped in when choosing who to write to. */
 export const CHAT_ROLE_ORDER: UserRole[] = [
+    'super_admin',
     'account_manager',
     'admin',
     'confirmation_agent',
@@ -25,6 +27,9 @@ export const CHAT_ROLE_ORDER: UserRole[] = [
 
 /** The same role colours as the Team page, so a role reads the same everywhere. */
 const ROLE_TINT: Partial<Record<UserRole, string>> = {
+    // Platform staff read in ink, not in a team colour: the super admin
+    // solid, the account manager light.
+    super_admin: 'bg-foreground text-background',
     admin: 'bg-purple-100 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300',
     account_manager: 'bg-foreground/10 text-foreground',
     confirmation_agent:
@@ -123,13 +128,18 @@ export function RoleTag({
     );
 }
 
-/** "Delivery · Casablanca": what a person does, in a few words. */
+/**
+ * "Delivery · Casablanca": what a person does, in a few words. Where
+ * the list holds people of several businesses, "Admin · Atlas Shop".
+ */
 export function usePersonLine(): (person: ChatPerson) => string {
     const { t } = useTranslation();
 
     return (person) => {
         const role = t(CHAT_ROLE_LABELS[person.role] ?? person.role);
 
-        return person.city ? `${role} · ${person.city}` : role;
+        const where = person.city ?? person.business;
+
+        return where ? `${role} · ${where}` : role;
     };
 }

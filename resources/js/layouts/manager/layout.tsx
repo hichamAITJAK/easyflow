@@ -1,5 +1,11 @@
 import { Link } from '@inertiajs/react';
-import { Briefcase, Building2, LayoutDashboard, Wallet } from 'lucide-react';
+import {
+    Briefcase,
+    Building2,
+    LayoutDashboard,
+    MessagesSquare,
+    Wallet,
+} from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { AppShell } from '@/components/app-shell';
@@ -19,7 +25,7 @@ import {
 } from '@/components/ui/sidebar';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { commissions, dashboard, home } from '@/routes/manager';
+import { commissions, dashboard, home, messages } from '@/routes/manager';
 import type { NavItem } from '@/types';
 
 const navItems: NavItem[] = [
@@ -32,6 +38,12 @@ const navItems: NavItem[] = [
         title: 'Dashboard',
         href: dashboard(),
         icon: LayoutDashboard,
+    },
+    {
+        title: 'Messages',
+        href: messages(),
+        icon: MessagesSquare,
+        badge: 'messages-all',
     },
     {
         title: 'My commissions',
@@ -49,9 +61,12 @@ const navItems: NavItem[] = [
 export default function ManagerLayout({
     children,
     fullWidth = false,
+    flush = false,
 }: PropsWithChildren<{
     /** Dashboards span the whole screen; lists and forms stay readable at 6xl. */
     fullWidth?: boolean;
+    /** No padding at all: Messages fills the screen and spaces itself. */
+    flush?: boolean;
 }>) {
     const { t } = useTranslation();
 
@@ -101,8 +116,9 @@ export default function ManagerLayout({
 
                 <main
                     className={cn(
-                        'mx-auto w-full flex-1 px-4 py-8 md:px-6',
-                        !fullWidth && 'max-w-6xl',
+                        'mx-auto w-full flex-1',
+                        !flush && 'px-4 py-8 md:px-6',
+                        !fullWidth && !flush && 'max-w-6xl',
                     )}
                 >
                     {children}

@@ -3,6 +3,7 @@ import {
     Briefcase,
     Building2,
     LayoutDashboard,
+    MessagesSquare,
     ShieldCheck,
     Store,
     Truck,
@@ -25,7 +26,7 @@ import {
 } from '@/components/ui/sidebar';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { dashboard } from '@/routes/super-admin';
+import { dashboard, messages } from '@/routes/super-admin';
 import { index as accountManagersIndex } from '@/routes/super-admin/account-managers';
 import { index as businessesIndex } from '@/routes/super-admin/businesses';
 import { index as couriersIndex } from '@/routes/super-admin/couriers';
@@ -47,6 +48,12 @@ const navItems: NavItem[] = [
         title: 'Account managers',
         href: accountManagersIndex(),
         icon: Briefcase,
+    },
+    {
+        title: 'Messages',
+        href: messages(),
+        icon: MessagesSquare,
+        badge: 'messages-all',
     },
     {
         title: 'Platforms',
@@ -104,9 +111,12 @@ function SuperAdminSidebar() {
 export default function SuperAdminLayout({
     children,
     fullWidth = false,
+    flush = false,
 }: PropsWithChildren<{
     /** Dashboards span the whole screen; forms and tables stay readable at 6xl. */
     fullWidth?: boolean;
+    /** No padding at all: Messages fills the screen and spaces itself. */
+    flush?: boolean;
 }>) {
     const { t } = useTranslation();
 
@@ -134,8 +144,9 @@ export default function SuperAdminLayout({
 
                 <main
                     className={cn(
-                        'mx-auto w-full flex-1 px-4 py-8 md:px-6',
-                        !fullWidth && 'max-w-6xl',
+                        'mx-auto w-full flex-1',
+                        !flush && 'px-4 py-8 md:px-6',
+                        !fullWidth && !flush && 'max-w-6xl',
                     )}
                 >
                     {children}

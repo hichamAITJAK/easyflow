@@ -301,10 +301,10 @@ export function ThreadPane({
         ? other.name
         : people.map((person) => person.name).join(' · ');
 
+    // A conversation with platform staff is read by its two people alone.
+    const staff = ['account_manager', 'super_admin'];
     const teamReadable =
-        own &&
-        me.role !== 'account_manager' &&
-        other?.role !== 'account_manager';
+        own && !staff.includes(me.role) && !staff.includes(other?.role ?? '');
 
     const lastMessage = messages[messages.length - 1];
 

@@ -105,7 +105,10 @@ export function useMessages(options: {
     contacts: ChatPerson[];
     openWith: number | null;
     now: string;
+    /** Conversations of every business at once (see lib/messages-api). */
+    wide?: boolean;
 }) {
+    const wide = options.wide ?? false;
     const [scope, setScopeState] = useState<ChatScope>('mine');
     const [search, setSearchState] = useState('');
     const [conversations, setConversations] = useState(options.conversations);
@@ -207,7 +210,7 @@ export function useMessages(options: {
             const controller = new AbortController();
             loading.current = controller;
 
-            fetchThread(target, undefined, controller.signal)
+            fetchThread(target, wide, undefined, controller.signal)
                 .then((data) => applyThread(key, data))
                 .catch((error) => {
                     if (
@@ -224,7 +227,7 @@ export function useMessages(options: {
                     );
                 });
         },
-        [applyThread],
+        [applyThread, wide],
     );
 
     // A link that opens one person's conversation.
@@ -299,7 +302,7 @@ export function useMessages(options: {
         const key = current.key;
         setThread({ ...current, loadingOlder: true });
 
-        fetchThread(current.target, current.messages[0].id)
+        fetchThread(current.target, wide, current.messages[0].id)
             .then((data) => {
                 noteDeadlines(data.messages);
                 setThread((state) =>
@@ -320,7 +323,7 @@ export function useMessages(options: {
                         : state,
                 ),
             );
-    }, [noteDeadlines]);
+    }, [noteDeadlines, wide]);
 
     // The loop: ask for news, wait, ask again. It rests while the tab is
     // hidden and slows down when nothing has happened for a minute.
@@ -369,6 +372,7 @@ export function useMessages(options: {
             fetchFeed(
                 {
                     scope: asked.scope,
+                    wide,
                     search: asked.search,
                     target: open?.target ?? null,
                     after,
@@ -484,7 +488,7 @@ export function useMessages(options: {
                 window.clearTimeout(timer.current);
             }
         };
-    }, [noteDeadlines]);
+    }, [noteDeadlines, wide]);
 
     const setScope = useCallback((next: ChatScope) => {
         if (live.current.scope === next) {
@@ -512,12 +516,16 @@ export function useMessages(options: {
 
     const deliver = useCallback(
         (key: string, recipientId: number, item: PendingMessage) => {
-            sendMessage(recipientId, {
-                body: item.body,
-                file: item.file,
-                orderId: item.order?.id ?? null,
-                replyToId: item.replyTo?.id ?? null,
-            })
+            sendMessage(
+                recipientId,
+                {
+                    body: item.body,
+                    file: item.file,
+                    orderId: item.order?.id ?? null,
+                    replyToId: item.replyTo?.id ?? null,
+                },
+                wide,
+            )
                 .then(({ message, conversation }) => {
                     noteDeadlines([message]);
 
@@ -577,7 +585,7 @@ export function useMessages(options: {
                     }));
                 });
         },
-        [noteDeadlines],
+        [noteDeadlines, wide],
     );
 
     const send = useCallback(

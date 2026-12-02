@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Order;
+use App\Models\Scopes\BusinessScope;
 use App\Models\User;
 use App\Services\Operations\Messages\MessageImage;
 use App\Services\Operations\Messages\TeamChat;
@@ -24,7 +25,7 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
- * Team messages: conversations between two people of one business.
+ * Messages: conversations between two people.
  *
  * The page is one Inertia screen; everything after it is JSON, because a
  * chat asks for news every few seconds and a page visit each time would
@@ -32,6 +33,11 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * page asks "anything newer than message X?" (see feed()).
  *
  * Who may talk to whom, and who may read, is decided by TeamChat.
+ *
+ * The same page is served three times: inside a business (its own
+ * conversations), in the account manager's own menu and in the super
+ * admin's (the "wide" view: one's conversations of every business).
+ * The JSON calls of a wide page say so with ?wide=1.
  */
 class MessageController extends Controller
 {
@@ -47,13 +53,33 @@ class MessageController extends Controller
 
     public function index(Request $request): Response
     {
-        $user = $request->user();
+        return $this->page($request, 'messages/index', wide: false);
+    }
 
-        return Inertia::render('messages/index', [
+    /** The account manager's own menu: every business he looks after. */
+    public function portfolio(Request $request): Response
+    {
+        return $this->page($request, 'manager/messages', wide: true);
+    }
+
+    /** The super admin's: account managers and the admins of every business. */
+    public function platform(Request $request): Response
+    {
+        return $this->page($request, 'super-admin/messages', wide: true);
+    }
+
+    private function page(Request $request, string $component, bool $wide): Response
+    {
+        $user = $request->user();
+        $wide = $this->chat->seesWide($user, $wide);
+
+        return Inertia::render($component, [
             'me' => $this->person($user),
-            'conversations' => $this->conversations($user, 'mine', null),
-            'contacts' => $this->chat->contacts($user)->map(fn (User $person) => $this->person($person))->values(),
-            'canOversee' => $this->chat->oversees($user),
+            'wide' => $wide,
+            'conversations' => $this->conversations($user, 'mine', null, $wide),
+            'contacts' => $this->chat->contacts($user, $wide)->map(fn (User $person) => $this->person($person, $wide))->values(),
+            // Reading the team's conversations happens inside a business.
+            'canOversee' => ! $wide && $this->chat->oversees($user),
             'canLinkOrders' => in_array($user->role, TeamChat::ORDER_ROLES, true),
             'limits' => [
                 'imageBytes' => MessageImage::MAX_KILOBYTES * 1024,
@@ -75,16 +101,17 @@ class MessageController extends Controller
     public function feed(Request $request): JsonResponse
     {
         $user = $request->user();
-        $scope = $request->string('scope')->toString() === 'team' && $this->chat->oversees($user) ? 'team' : 'mine';
+        $wide = $this->wide($request);
+        $scope = ! $wide && $request->string('scope')->toString() === 'team' && $this->chat->oversees($user) ? 'team' : 'mine';
         $search = $request->string('search')->trim()->toString() ?: null;
         $now = now();
 
         $payload = [
-            'conversations' => $this->conversations($user, $scope, $search),
+            'conversations' => $this->conversations($user, $scope, $search, $wide),
             'thread' => null,
         ];
 
-        $conversation = $this->target($request, $user);
+        $conversation = $this->target($request, $user, $wide);
 
         if ($conversation !== null) {
             $after = $request->integer('after');
@@ -107,14 +134,14 @@ class MessageController extends Controller
 
             $payload['thread'] = [
                 'conversation_id' => $conversation->id,
-                'messages' => $this->presentMessages($messages, $user, $conversation),
+                'messages' => $this->presentMessages($messages, $user, $conversation, $wide),
             ];
         }
 
         return response()->json([
             ...$payload,
             // After marking read, so the badge does not count what is on screen.
-            'unread' => $this->chat->unread($user),
+            'unread' => $this->chat->unread($user, $wide),
             'now' => $now->toIso8601String(),
         ]);
     }
@@ -127,36 +154,39 @@ class MessageController extends Controller
     public function thread(Request $request): JsonResponse
     {
         $user = $request->user();
+        $wide = $this->wide($request);
         $before = $request->integer('before');
 
         if ($request->filled('user')) {
             $other = User::find($request->integer('user'));
             abort_if($other === null, 404);
 
-            $conversation = $this->chat->between($user, $other, (int) $user->business_id);
-            $canWrite = $this->chat->canTalk($user, $other, (int) $user->business_id) && $other->status === UserStatus::ACTIVE;
+            $place = $this->place($user, $other, $wide);
+            $conversation = $this->chat->between($user, $other, $place);
+            $canWrite = $this->chat->canTalk($user, $other, $place) && $other->status === UserStatus::ACTIVE;
 
             // Nothing written yet, and nobody to write to: nothing to show.
             abort_if($conversation === null && ! $canWrite, 404);
+            abort_if($conversation !== null && ! $this->chat->canRead($user, $conversation), 404);
         } else {
-            $conversation = Conversation::find($request->integer('conversation'));
+            $conversation = $this->find($request->integer('conversation'));
             abort_if($conversation === null || ! $this->chat->canRead($user, $conversation), 404);
 
             $other = $conversation->has($user) ? User::find($conversation->otherId($user)) : null;
             $canWrite = $other !== null
-                && $this->chat->canTalk($user, $other, (int) $user->business_id)
+                && $this->chat->canTalk($user, $other, $conversation->business_id)
                 && $other->status === UserStatus::ACTIVE;
         }
 
         if ($conversation === null) {
             return response()->json([
                 'conversation' => null,
-                'other' => $this->person($other),
+                'other' => $this->person($other, $wide),
                 'messages' => [],
                 'has_more' => false,
                 'first_unread_id' => null,
                 'can_write' => $canWrite,
-                'can_link_orders' => $canWrite && $this->chat->canShareOrders($user, $other),
+                'can_link_orders' => $canWrite && ! $wide && $this->chat->canShareOrders($user, $other),
                 'now' => now()->toIso8601String(),
             ]);
         }
@@ -186,14 +216,15 @@ class MessageController extends Controller
         $conversation->load(['userLow', 'userHigh']);
 
         return response()->json([
-            'conversation' => $this->presentConversation($conversation, $user, withPreview: false),
-            'other' => $other ? $this->person($other) : null,
-            'messages' => $this->presentMessages(new EloquentCollection($messages->all()), $user, $conversation),
+            'conversation' => $this->presentConversation($conversation, $user, withPreview: false, wide: $wide),
+            'other' => $other ? $this->person($other, $wide) : null,
+            'messages' => $this->presentMessages(new EloquentCollection($messages->all()), $user, $conversation, $wide),
             'has_more' => $hasMore,
             'first_unread_id' => $firstUnread,
             'can_write' => $canWrite,
-            'can_link_orders' => $canWrite && $other !== null && $this->chat->canShareOrders($user, $other),
-            'unread' => $this->chat->unread($user),
+            // Orders are sent from inside their business, where they open.
+            'can_link_orders' => $canWrite && ! $wide && $other !== null && $this->chat->canShareOrders($user, $other),
+            'unread' => $this->chat->unread($user, $wide),
             'now' => now()->toIso8601String(),
         ]);
     }
@@ -205,7 +236,8 @@ class MessageController extends Controller
     public function send(Request $request, User $recipient): JsonResponse
     {
         $user = $request->user();
-        $businessId = (int) $user->business_id;
+        $wide = $this->wide($request);
+        $businessId = $this->place($user, $recipient, $wide);
 
         abort_unless($this->chat->canTalk($user, $recipient, $businessId), 403);
         abort_unless($recipient->status === UserStatus::ACTIVE, 403, __('This person no longer works here.'));
@@ -229,9 +261,15 @@ class MessageController extends Controller
         if (! empty($data['order_id'])) {
             $order = Order::find($data['order_id']);
 
-            // Orders never reach delivery or fulfilment, and a confirmation
-            // agent sends only an order of his own.
-            if ($order === null || ! $this->chat->canShareOrders($user, $recipient) || ! $this->chat->canOpenOrder($user, $order)) {
+            // Orders never reach delivery or fulfilment, a confirmation
+            // agent sends only an order of his own, and an order stays in
+            // the conversations of its own business.
+            if (
+                $order === null
+                || $order->business_id !== $businessId
+                || ! $this->chat->canShareOrders($user, $recipient)
+                || ! $this->chat->canOpenOrder($user, $order)
+            ) {
                 throw ValidationException::withMessages(['order_id' => __('This order cannot be sent here.')]);
             }
         }
@@ -279,8 +317,8 @@ class MessageController extends Controller
         $conversation->load(['userLow', 'userHigh', 'latestMessage']);
 
         return response()->json([
-            'message' => $this->presentMessages(new EloquentCollection([$message]), $user, $conversation)[0],
-            'conversation' => $this->presentConversation($conversation, $user),
+            'message' => $this->presentMessages(new EloquentCollection([$message]), $user, $conversation, $wide)[0],
+            'conversation' => $this->presentConversation($conversation, $user, wide: $wide),
         ], 201);
     }
 
@@ -324,8 +362,9 @@ class MessageController extends Controller
     }
 
     /**
-     * Delete a message: one's own, or any message of a conversation the
-     * admin takes part in. The thread keeps a "deleted" line in its place.
+     * Delete a message: one's own, or any message of a conversation one
+     * moderates (see TeamChat). The thread keeps a "deleted" line in its
+     * place.
      */
     public function destroy(Request $request, Message $message): JsonResponse
     {
@@ -333,7 +372,7 @@ class MessageController extends Controller
         $conversation = $this->conversationOf($message, $user);
 
         abort_unless(
-            $conversation->has($user) && ($message->sender_id === $user->id || $user->role->runsBusiness()),
+            $conversation->has($user) && ($message->sender_id === $user->id || $this->chat->moderates($user, $conversation)),
             403,
         );
 
@@ -420,22 +459,24 @@ class MessageController extends Controller
      */
     public function unread(Request $request): JsonResponse
     {
-        return response()->json(['unread' => $this->chat->unread($request->user())]);
+        return response()->json(['unread' => $this->chat->unread($request->user(), $this->wide($request))]);
     }
 
     /**
      * The conversation the page has open, when the reader may read it.
      */
-    private function target(Request $request, User $user): ?Conversation
+    private function target(Request $request, User $user, bool $wide): ?Conversation
     {
         if ($request->filled('user')) {
             $other = User::find($request->integer('user'));
 
-            return $other ? $this->chat->between($user, $other, (int) $user->business_id) : null;
+            $conversation = $other ? $this->chat->between($user, $other, $this->place($user, $other, $wide)) : null;
+
+            return $conversation !== null && $this->chat->canRead($user, $conversation) ? $conversation : null;
         }
 
         if ($request->filled('conversation')) {
-            $conversation = Conversation::find($request->integer('conversation'));
+            $conversation = $this->find($request->integer('conversation'));
 
             return $conversation !== null && $this->chat->canRead($user, $conversation) ? $conversation : null;
         }
@@ -445,16 +486,40 @@ class MessageController extends Controller
 
     /**
      * The conversation of a message, or a 404 for someone who cannot
-     * read it. Conversation is scoped to the reader's business, so another
-     * business's message has no conversation here.
+     * read it.
      */
     private function conversationOf(Message $message, User $user): Conversation
     {
-        $conversation = $message->conversation;
+        $conversation = $this->find($message->conversation_id);
 
         abort_if($conversation === null || ! $this->chat->canRead($user, $conversation), 404);
 
         return $conversation;
+    }
+
+    /**
+     * A conversation by id, in whatever business: the reader's open
+     * business must not hide his own conversation of another one.
+     * Whether he may read it is canRead()'s to say, always asked next.
+     */
+    private function find(int $id): ?Conversation
+    {
+        return Conversation::withoutGlobalScope(BusinessScope::class)->find($id);
+    }
+
+    /** Whether this call comes from a wide page. */
+    private function wide(Request $request): bool
+    {
+        return $this->chat->seesWide($request->user(), $request->boolean('wide'));
+    }
+
+    /**
+     * The business a conversation with this person lives in: the one
+     * the reader is working in, or in the wide view the pair's own.
+     */
+    private function place(User $user, User $other, bool $wide): ?int
+    {
+        return $wide ? $this->chat->businessOf($user, $other) : $user->business_id;
     }
 
     private function since(Request $request): ?Carbon
@@ -478,11 +543,11 @@ class MessageController extends Controller
      *
      * @return array<int, array<string, mixed>>
      */
-    private function conversations(User $user, string $scope, ?string $search): array
+    private function conversations(User $user, string $scope, ?string $search, bool $wide = false): array
     {
         $query = $scope === 'team'
             ? $this->chat->overseen($user)
-            : Conversation::query()->of($user);
+            : $this->chat->inbox($user, $wide);
 
         if ($search !== null) {
             $like = '%'.$this->escapeLike($search).'%';
@@ -495,7 +560,13 @@ class MessageController extends Controller
 
         return $query
             ->whereNotNull('last_message_at')
-            ->with(['userLow', 'userHigh', 'latestMessage.order:id,business_id,reference'])
+            ->with([
+                'userLow',
+                'userHigh',
+                // The preview names the order, whichever business is open.
+                'latestMessage.order' => fn ($query) => $query->withoutGlobalScope(BusinessScope::class)->select(['id', 'business_id', 'reference']),
+                ...($wide ? ['business:id,name'] : []),
+            ])
             ->withCount(['messages as unread_count' => fn (Builder $query) => $query
                 ->where('sender_id', '!=', $user->id)
                 ->whereNull('deleted_at')
@@ -507,14 +578,14 @@ class MessageController extends Controller
             ->orderByDesc('id')
             ->limit(self::LIST_LIMIT)
             ->get()
-            ->map(fn (Conversation $conversation) => $this->presentConversation($conversation, $user))
+            ->map(fn (Conversation $conversation) => $this->presentConversation($conversation, $user, wide: $wide))
             ->all();
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function presentConversation(Conversation $conversation, User $viewer, bool $withPreview = true): array
+    private function presentConversation(Conversation $conversation, User $viewer, bool $withPreview = true, bool $wide = false): array
     {
         $mine = $conversation->has($viewer);
         $people = collect([$conversation->userLow, $conversation->userHigh])->filter();
@@ -526,7 +597,7 @@ class MessageController extends Controller
             'mine' => $mine,
             // One's own conversation is named after the other person; a
             // conversation being read is named after both.
-            'other' => $other ? $this->person($other) : null,
+            'other' => $other ? $this->person($other, $wide, $conversation) : null,
             'people' => $mine ? [] : $people->map(fn (User $person) => $this->person($person))->values()->all(),
             'unread' => $mine ? (int) ($conversation->unread_count ?? 0) : 0,
             'last_message_at' => $conversation->last_message_at?->toIso8601String(),
@@ -541,16 +612,28 @@ class MessageController extends Controller
     }
 
     /**
-     * @return array{id: int, name: string, role: string, avatar: string|null, city: string|null, active: bool}
+     * In the wide view a business's own person comes with the name of the
+     * business: the same list holds people of several.
+     *
+     * @return array{id: int, name: string, role: string, avatar: string|null, city: string|null, business: string|null, active: bool}
      */
-    private function person(User $user): array
+    private function person(User $user, bool $wide = false, ?Conversation $conversation = null): array
     {
+        $business = null;
+
+        if ($wide && in_array($user->role, TeamChat::TEAM_ROLES, true)) {
+            $business = $conversation !== null && $conversation->relationLoaded('business')
+                ? $conversation->business?->name
+                : $user->business?->name;
+        }
+
         return [
             'id' => $user->id,
             'name' => $user->name,
             'role' => $user->role->value,
             'avatar' => $user->avatar,
             'city' => $user->role === UserRole::DELIVERY_GUY ? $user->delivery_city : null,
+            'business' => $business,
             'active' => $user->status === UserStatus::ACTIVE,
         ];
     }
@@ -567,12 +650,19 @@ class MessageController extends Controller
      * @param  EloquentCollection<int, Message>  $messages
      * @return array<int, array<string, mixed>>
      */
-    private function presentMessages(EloquentCollection $messages, User $viewer, Conversation $conversation): array
+    private function presentMessages(EloquentCollection $messages, User $viewer, Conversation $conversation, bool $wide = false): array
     {
         $participant = $conversation->has($viewer);
         $seesOrders = in_array($viewer->role, TeamChat::ORDER_ROLES, true);
+        $moderates = $messages->isNotEmpty() && $this->chat->moderates($viewer, $conversation);
 
-        return $messages->map(function (Message $message) use ($viewer, $participant, $seesOrders) {
+        // In the wide view the order's business may not be the open one:
+        // the card still shows, it only does not open (see orderCard).
+        if ($wide && $seesOrders) {
+            $messages->load(['order' => fn ($query) => $query->withoutGlobalScope(BusinessScope::class)]);
+        }
+
+        return $messages->map(function (Message $message) use ($viewer, $participant, $seesOrders, $moderates) {
             $deleted = $message->isDeleted();
             $mine = $message->sender_id === $viewer->id;
             $reply = $message->replyTo;
@@ -603,7 +693,7 @@ class MessageController extends Controller
                 'edit_seconds' => $editable
                     ? max(0, (int) now()->diffInSeconds($message->created_at->copy()->addMinutes(Message::EDIT_MINUTES), false))
                     : 0,
-                'can_delete' => $participant && ! $deleted && ($mine || $viewer->role->runsBusiness()),
+                'can_delete' => $participant && ! $deleted && ($mine || $moderates),
             ];
         })->values()->all();
     }
@@ -616,12 +706,16 @@ class MessageController extends Controller
      */
     private function orderCard(Order $order, User $viewer): array
     {
+        // Opening needs the order's business to be the open one.
         $canOpen = $this->chat->canOpenOrder($viewer, $order);
+        // An account manager reads a conversation only in a business he
+        // looks after: the name is his to see even from his own menu.
+        $knows = $canOpen || $viewer->role === UserRole::ACCOUNT_MANAGER;
 
         return [
             'id' => $order->id,
             'reference' => $order->reference ?? '#'.$order->id,
-            'customer' => $canOpen ? $order->customer_name : null,
+            'customer' => $knows ? $order->customer_name : null,
             'city' => $order->customer_city,
             'total' => (float) $order->total_amount,
             'confirmation_status' => $order->confirmation_status?->value,

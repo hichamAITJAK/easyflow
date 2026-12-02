@@ -400,3 +400,142 @@ test('deleting a user removes all of their conversations and photos', function (
         ->and(Message::pluck('body')->all())->toBe(['Stays']);
     Storage::disk(Message::DISK)->assertMissing($path);
 });
+
+// ------------------------------------------------------------ platform staff
+
+test('the super admin talks to admins and account managers, never to the teams', function () {
+    $owner = superAdmin();
+    $admin = chatUser(UserRole::ADMIN);
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
+    $manager = chatManager($admin->business_id);
+
+    // With an admin the conversation is his business's; with an account
+    // manager it is no business's.
+    say($owner, $admin, ['body' => 'Your store is live.'])->assertCreated()->assertJsonPath('conversation.other.business', 'Acme');
+    say($owner, $manager, ['body' => 'Two new businesses for you.'])->assertCreated()->assertJsonPath('conversation.other.business', null);
+
+    expect(Conversation::withoutGlobalScopes()->orderBy('id')->pluck('business_id')->all())->toBe([$admin->business_id, null]);
+
+    say($owner, $agent, ['body' => 'Hello'])->assertForbidden();
+    say($agent, $owner, ['body' => 'Hello'])->assertForbidden();
+
+    // The admin answers from his own Messages page, where the super admin
+    // is offered to him.
+    say($admin, $owner, ['body' => 'Thank you.'])->assertCreated();
+
+    $this->actingAs($admin)->get(route('messages.index'))->assertInertia(fn ($page) => $page
+        ->where('contacts', fn ($contacts) => collect($contacts)->pluck('id')->contains($owner->id))
+        ->where('conversations.0.other.id', $owner->id));
+
+    $this->actingAs($agent)->get(route('messages.index'))
+        ->assertInertia(fn ($page) => $page->where('contacts', fn ($contacts) => ! collect($contacts)->pluck('id')->contains($owner->id)));
+
+    // His own page: everyone he can reach, admins named with their business.
+    $this->actingAs($owner)->get(route('super-admin.messages'))->assertInertia(fn ($page) => $page
+        ->component('super-admin/messages')
+        ->where('wide', true)
+        ->where('canOversee', false)
+        ->has('conversations', 2)
+        ->where('contacts', fn ($contacts) => collect($contacts)->pluck('business', 'id')->sortKeys()->all()
+            === collect([$admin->id => 'Acme', $manager->id => null])->sortKeys()->all()));
+
+    $this->actingAs($owner)->getJson(route('messages.unread'))->assertJsonPath('unread', 1);
+    $this->actingAs($owner)->getJson(route('messages.thread', ['user' => $admin->id]))
+        ->assertOk()
+        ->assertJsonCount(2, 'messages')
+        ->assertJsonPath('can_write', true)
+        ->assertJsonPath('can_link_orders', false);
+    $this->actingAs($owner)->getJson(route('messages.unread'))->assertJsonPath('unread', 0);
+
+    $this->actingAs($agent)->get(route('super-admin.messages'))->assertForbidden();
+});
+
+test('a conversation with the super admin is read by its two people alone', function () {
+    $owner = superAdmin();
+    $admin = chatUser(UserRole::ADMIN);
+    $partner = chatUser(UserRole::ADMIN, $admin->business_id);
+    $manager = chatManager($admin->business_id);
+
+    $id = say($owner, $admin, ['body' => 'About your invoice.'])->json('message.id');
+    $conversation = Conversation::withoutGlobalScopes()->firstOrFail();
+
+    foreach ([$partner, $manager] as $reader) {
+        $this->actingAs($reader)->getJson(route('messages.feed', ['scope' => 'team']))->assertOk()->assertJsonCount(0, 'conversations');
+        $this->actingAs($reader)->getJson(route('messages.thread', ['conversation' => $conversation->id]))->assertNotFound();
+    }
+
+    // The admin cannot delete what the super admin wrote; the super admin
+    // deletes in his own conversations.
+    $this->actingAs($admin)->postJson(route('messages.items.delete', $id))->assertForbidden();
+    $this->actingAs($admin)->getJson(route('messages.thread', ['user' => $owner->id]))->assertJsonPath('messages.0.can_delete', false);
+
+    $reply = say($admin, $owner, ['body' => 'Wrong amount'])->json('message.id');
+    $this->actingAs($owner)->postJson(route('messages.items.delete', $reply))->assertOk()->assertJsonPath('message.deleted', true);
+});
+
+test('the account manager reads every business he looks after from his own menu', function () {
+    $owner = superAdmin();
+    $first = chatUser(UserRole::ADMIN);
+    $second = chatUser(UserRole::ADMIN);
+    $stranger = chatUser(UserRole::ADMIN);
+
+    Business::whereKey($second->business_id)->update(['name' => 'Atlas']);
+
+    $manager = chatManager($first->business_id);
+    app(AccountManagerService::class)->assign($manager, [$first->business_id => 5, $second->business_id => 5]);
+    $manager = $manager->fresh();
+
+    // He has the first business open: from inside it he reaches its admin only.
+    say($manager, $second, ['body' => 'Hello'])->assertForbidden();
+    $this->actingAs($manager)->post(route('messages.send', ['recipient' => $second, 'wide' => 1]), ['body' => 'Your stock is low.'], ['Accept' => 'application/json'])
+        ->assertCreated()
+        ->assertJsonPath('conversation.other.business', 'Atlas');
+    $this->actingAs($manager)->post(route('messages.send', ['recipient' => $stranger, 'wide' => 1]), ['body' => 'Hello'], ['Accept' => 'application/json'])
+        ->assertForbidden();
+
+    say($first, $manager, ['body' => 'Can you check order 12?'])->assertCreated();
+    say($owner, $manager, ['body' => 'Payout sent.'])->assertCreated();
+    say($owner, $manager, ['body' => 'Check your bank.'])->assertCreated();
+
+    // One conversation with the super admin, however many messages.
+    expect(Conversation::withoutGlobalScopes()->whereNull('business_id')->count())->toBe(1);
+
+    // Inside the business: that business only.
+    $this->actingAs($manager)->get(route('messages.index'))->assertInertia(fn ($page) => $page
+        ->where('wide', false)
+        ->has('conversations', 1)
+        ->where('conversations.0.other.id', $first->id));
+    $this->actingAs($manager)->getJson(route('messages.unread'))->assertJsonPath('unread', 1);
+
+    // His own menu: the three of them, and everything waiting.
+    $this->actingAs($manager)->get(route('manager.messages'))->assertInertia(fn ($page) => $page
+        ->component('manager/messages')
+        ->where('wide', true)
+        ->has('conversations', 3)
+        ->where('conversations', fn ($list) => collect($list)->pluck('other.business', 'other.id')->sortKeys()->all()
+            === collect([$owner->id => null, $first->id => 'Acme', $second->id => 'Atlas'])->sortKeys()->all())
+        ->where('contacts', fn ($contacts) => collect($contacts)->pluck('id')->sort()->values()->all()
+            === collect([$owner->id, $first->id, $second->id])->sort()->values()->all())
+        ->where('messagesUnreadAll', 3));
+
+    $this->actingAs($manager)->getJson(route('messages.unread', ['wide' => 1]))->assertJsonPath('unread', 3);
+    $this->actingAs($manager)->getJson(route('messages.feed', ['wide' => 1, 'user' => $owner->id, 'after' => 0, 'seen' => 1]))
+        ->assertOk()
+        ->assertJsonCount(3, 'conversations')
+        ->assertJsonCount(2, 'thread.messages')
+        ->assertJsonPath('unread', 1);
+
+    // The super admin's conversation is not part of any business's page.
+    $this->actingAs($manager)->getJson(route('messages.thread', ['user' => $owner->id]))->assertNotFound();
+    $this->actingAs($manager)->getJson(route('messages.thread', ['user' => $owner->id, 'wide' => 1]))->assertOk()->assertJsonPath('can_write', true);
+
+    // A business given to someone else takes its conversation with it.
+    app(AccountManagerService::class)->assign($manager, [$first->business_id => 5]);
+
+    $this->actingAs($manager->fresh())->getJson(route('messages.feed', ['wide' => 1]))->assertJsonCount(2, 'conversations');
+    $this->actingAs($manager->fresh())->getJson(route('messages.thread', ['user' => $second->id, 'wide' => 1]))->assertNotFound();
+
+    // Nobody else has the wide view.
+    $this->actingAs($first)->get(route('manager.messages'))->assertForbidden();
+    $this->actingAs($first)->getJson(route('messages.feed', ['wide' => 1]))->assertJsonCount(1, 'conversations');
+});

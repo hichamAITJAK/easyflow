@@ -9,6 +9,11 @@ export type ChatPerson = {
     avatar: string | null;
     /** Delivery guys only: the city they deliver in. */
     city: string | null;
+    /**
+     * The person's business, named only where one list holds people of
+     * several: the account manager's own menu and the super admin's.
+     */
+    business?: string | null;
     /** False once the account is disabled: nobody can write to them. */
     active: boolean;
 };

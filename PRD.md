@@ -106,31 +106,48 @@ into detailed use cases in section 6.
     - Screens: the Reviews page (a gallery of cards with kind tabs and
       filters), the Add review popup (also opened from an order), and the
       review details popup (zoom, players, edit details, delete).
-15. **Messages** — conversations between two people of one business.
-    Never a group. The rules live in `TeamChat`.
+15. **Messages** — conversations between two people. Never a group.
+    The rules live in `TeamChat`.
     - Who talks to whom: the admin with everyone in his team; team
       members (confirmation, fulfilment, delivery) with each other; the
-      account manager with the business's admins only, the team cannot
-      reach him. Creatives editors and the super admin have no messages
-      (`use-messages`).
+      account manager with the business's admins only; the super admin
+      with every account manager and the admin of every business. The
+      teams cannot reach the account manager or the super admin.
+      Creatives editors have no messages (`use-messages`).
+    - Where a conversation lives: in the business of whichever of the
+      two is a business's own person (`conversations.business_id`). The
+      super admin and an account manager are both platform staff: their
+      conversation belongs to no business (the column is empty).
     - Who reads: the two people, plus the admin and the account manager
       working in the business, who read every conversation between the
       business's own people without taking part (the "Team" tab, read
-      only). A conversation with the account manager is read by its two
-      people alone.
+      only). A conversation with the account manager or the super admin
+      is read by its two people alone.
+    - Three pages, one board. Inside a business (`/messages`): the
+      conversations of that business. The account manager's own menu
+      (`/manager/messages`): his conversations of every business he
+      looks after and with the super admin, each person named with the
+      business. The super admin's (`/super-admin/messages`): all of
+      his. The last two are the "wide" view; their JSON calls carry
+      `?wide=1` and their menu counts everything waiting. A business
+      given to another account manager takes its conversations out of
+      the first one's sight.
     - A message is text (4,000 characters), one photo (JPG, PNG or WebP,
       5 MB, shrunk to 1,600 px), an order, or a mix, and may answer an
       earlier message.
     - Orders travel only between the account manager, admins and
-      confirmation agents, never to delivery or fulfilment. A
+      confirmation agents, never to delivery or fulfilment, never to
+      the super admin, and only inside their own business: in the wide
+      view an order card shows but is not sent or opened. A
       confirmation agent sends and opens only the orders assigned to
       him; on an order that is not his he sees the card without the
       customer's name.
     - Editing: the sender, for 5 minutes. The first text is kept in
       `messages.original_body` and the message shows "edited".
-    - Deleting: the sender, or the admin in a conversation he takes
-      part in. The row stays as "This message was deleted"; its photo
-      is removed from the disk.
+    - Deleting: the sender; the admin or the account manager in a
+      conversation he takes part in; the super admin in his. Nobody
+      else deletes what the super admin wrote. The row stays as "This
+      message was deleted"; its photo is removed from the disk.
     - Kept 15 days: `messages:prune` runs daily and removes older
       messages with their photos, then the conversations left empty.
       Deleting a user removes all of their conversations and photos.

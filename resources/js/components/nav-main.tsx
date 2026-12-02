@@ -24,7 +24,12 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
     const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
 
     // Messages waiting, for whoever has the Messages link.
-    useMessagesUnreadSync(items.some((item) => item.badge === 'messages'));
+    const counted = (item: NavItem) =>
+        item.badge === 'messages' || item.badge === 'messages-all';
+    useMessagesUnreadSync(
+        items.some(counted),
+        items.some((item) => item.badge === 'messages-all'),
+    );
     const unread = useMessagesUnread();
 
     /**
@@ -95,7 +100,7 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
                                                 <item.icon className="size-4" />
                                                 {/* Collapsed to icons, a dot says
                                                     there is something waiting. */}
-                                                {item.badge === 'messages' &&
+                                                {counted(item) &&
                                                     unread > 0 && (
                                                         <span className="absolute -top-1 -right-1 hidden size-2 rounded-full bg-[#F2602F] group-data-[collapsible=icon]:block" />
                                                     )}
@@ -104,18 +109,15 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
                                         <span className="truncate">
                                             {t(item.title)}
                                         </span>
-                                        {item.badge === 'messages' &&
-                                            unread > 0 && (
-                                                <span className="ml-auto flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-full bg-[#F2602F] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums group-data-[collapsible=icon]:hidden">
-                                                    {unread > 99
-                                                        ? '99+'
-                                                        : unread}
-                                                    <span className="sr-only">
-                                                        {' '}
-                                                        {t('unread messages')}
-                                                    </span>
+                                        {counted(item) && unread > 0 && (
+                                            <span className="ml-auto flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-full bg-[#F2602F] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums group-data-[collapsible=icon]:hidden">
+                                                {unread > 99 ? '99+' : unread}
+                                                <span className="sr-only">
+                                                    {' '}
+                                                    {t('unread messages')}
                                                 </span>
-                                            )}
+                                            </span>
+                                        )}
                                     </Link>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>

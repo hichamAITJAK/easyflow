@@ -69,6 +69,8 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'verifie
     })->name('home');
 
     Route::get('/dashboard', [SuperAdminDashboardController::class, 'index'])->name('dashboard');
+    // His conversations with account managers and business admins.
+    Route::get('/messages', [MessageController::class, 'platform'])->name('messages');
 
     Route::prefix('businesses')->name('businesses.')->group(function () {
         Route::get('/', [SuperAdminBusinessController::class, 'index'])->name('index');
@@ -129,9 +131,27 @@ Route::prefix('manager')->name('manager.')->middleware(['auth', 'verified', 'can
     Route::get('/', [ManagerPortfolioController::class, 'index'])->name('home');
     Route::get('/dashboard', [ManagerDashboardController::class, 'index'])->name('dashboard');
     Route::get('/commissions', [ManagerPortfolioController::class, 'commissions'])->name('commissions');
+    // His conversations of every business, and with the super admin.
+    Route::get('/messages', [MessageController::class, 'portfolio'])->name('messages');
     Route::post('/businesses/{business}/open', [ManagerPortfolioController::class, 'open'])->name('businesses.open');
     Route::get('/businesses/{business}', [ManagerPortfolioController::class, 'show'])->name('businesses.show');
     Route::post('/businesses/{business}/users/{user}/password', [ManagerPortfolioController::class, 'resetUserPassword'])->name('businesses.users.password');
+});
+
+// Messages, as JSON: the page asks for news every few seconds. Writes are
+// POST only (see lib/method-spoofing.ts). Photos are served through the
+// controller, never from a public folder. Shared by the three Messages
+// pages (a business's, the account manager's, the super admin's), so the
+// tenant gate is not asked here: TeamChat decides every call.
+Route::prefix('messages')->name('messages.')->middleware(['auth', 'verified', 'can:use-messages'])->group(function () {
+    Route::get('/feed', [MessageController::class, 'feed'])->name('feed');
+    Route::get('/thread', [MessageController::class, 'thread'])->name('thread');
+    Route::get('/unread', [MessageController::class, 'unread'])->name('unread');
+    Route::get('/orders', [MessageController::class, 'orders'])->name('orders');
+    Route::post('/to/{recipient}', [MessageController::class, 'send'])->middleware('throttle:60,1')->name('send');
+    Route::post('/items/{message}/edit', [MessageController::class, 'edit'])->name('items.edit');
+    Route::post('/items/{message}/delete', [MessageController::class, 'destroy'])->name('items.delete');
+    Route::get('/items/{message}/image', [MessageController::class, 'image'])->name('items.image');
 });
 
 // The dashboard is the app's default landing spot — it is what "/", a stale
@@ -338,20 +358,10 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
         Route::delete('/{review}', [ReviewController::class, 'destroy'])->name('destroy');
     });
 
-    // Team messages. One page, then JSON: the page asks for news every
-    // few seconds. Writes are POST only (see lib/method-spoofing.ts).
-    // Photos are served through the controller, never from a public folder.
-    Route::prefix('messages')->name('messages.')->middleware('can:use-messages')->group(function () {
-        Route::get('/', [MessageController::class, 'index'])->name('index');
-        Route::get('/feed', [MessageController::class, 'feed'])->name('feed');
-        Route::get('/thread', [MessageController::class, 'thread'])->name('thread');
-        Route::get('/unread', [MessageController::class, 'unread'])->name('unread');
-        Route::get('/orders', [MessageController::class, 'orders'])->name('orders');
-        Route::post('/to/{recipient}', [MessageController::class, 'send'])->middleware('throttle:60,1')->name('send');
-        Route::post('/items/{message}/edit', [MessageController::class, 'edit'])->name('items.edit');
-        Route::post('/items/{message}/delete', [MessageController::class, 'destroy'])->name('items.delete');
-        Route::get('/items/{message}/image', [MessageController::class, 'image'])->name('items.image');
-    });
+    // The Messages page of a business. Its JSON calls are below, outside
+    // this group: the super admin and an account manager with no business
+    // open use them too.
+    Route::get('messages', [MessageController::class, 'index'])->middleware('can:use-messages')->name('messages.index');
 
     Route::prefix('customers')->name('customers.')->middleware('can:use-operations-app')->group(function () {
         Route::get('/', [CustomerController::class, 'index'])->name('index');

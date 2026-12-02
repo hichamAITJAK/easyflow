@@ -13,13 +13,15 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
- * A conversation between two people of one business. Never a group.
+ * A conversation between two people. Never a group. It belongs to the
+ * business of whichever of the two is a business's own person, and to
+ * none between the super admin and an account manager (see TeamChat).
  *
  * The pair is stored smaller user id first (user_low_id, user_high_id),
  * which is what makes "one conversation per pair" a database rule.
  *
  * @property int $id
- * @property int $business_id
+ * @property int|null $business_id
  * @property int $user_low_id
  * @property int $user_high_id
  * @property int $low_last_read_id
@@ -37,10 +39,19 @@ class Conversation extends Model
     protected function casts(): array
     {
         return [
+            'business_id' => 'integer',
             'low_last_read_id' => 'integer',
             'high_last_read_id' => 'integer',
             'last_message_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<Business, $this>
+     */
+    public function business(): BelongsTo
+    {
+        return $this->belongsTo(Business::class);
     }
 
     /**

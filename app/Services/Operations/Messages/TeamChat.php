@@ -8,9 +8,11 @@ use App\Models\Business;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Order;
+use App\Models\Scopes\BusinessScope;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -20,9 +22,22 @@ use Illuminate\Support\Facades\Storage;
  *  - Team members ↔ each other.
  *  - Account manager ↔ the business's admins only. The team cannot
  *    reach him.
+ *  - Super admin ↔ every account manager and the admin of every
+ *    business. The teams cannot reach him.
  *  - The admin, and the account manager working in the business, can
  *    read the conversations of the team without taking part in them.
- *  - Creatives editors and the super admin are not part of it.
+ *    Nobody reads a conversation with the account manager or the super
+ *    admin but its two people.
+ *  - Creatives editors are not part of it.
+ *
+ * A conversation belongs to the business of whichever of the two is a
+ * business's own person. Between the super admin and an account manager
+ * it belongs to none.
+ *
+ * Two views exist. Inside a business, a person sees the conversations of
+ * that business. From his own menu ("wide"), an account manager sees his
+ * conversations of every business he looks after, and the super admin
+ * sees all of his: he has no other view.
  *
  * Every screen and every write goes through here, so the rules live in
  * one place.
@@ -37,6 +52,12 @@ class TeamChat
         UserRole::DELIVERY_GUY,
     ];
 
+    /** Platform staff: they belong to no business. */
+    public const STAFF_ROLES = [
+        UserRole::SUPER_ADMIN,
+        UserRole::ACCOUNT_MANAGER,
+    ];
+
     /** Who may send, see and open an order inside a conversation. */
     public const ORDER_ROLES = [
         UserRole::ADMIN,
@@ -46,7 +67,17 @@ class TeamChat
 
     public function uses(User $user): bool
     {
-        return $user->role === UserRole::ACCOUNT_MANAGER || in_array($user->role, self::TEAM_ROLES, true);
+        return in_array($user->role, self::STAFF_ROLES, true) || in_array($user->role, self::TEAM_ROLES, true);
+    }
+
+    /**
+     * Whether this person has the wide view: his conversations of every
+     * business at once. The super admin has no other.
+     */
+    public function seesWide(User $user, bool $asked): bool
+    {
+        return $user->role === UserRole::SUPER_ADMIN
+            || ($asked && $user->role === UserRole::ACCOUNT_MANAGER);
     }
 
     /** Whether this person belongs to the business's own team. */
@@ -63,11 +94,42 @@ class TeamChat
     }
 
     /**
-     * Whether these two may write to each other in this business.
+     * The business a conversation between these two belongs to: the one
+     * of whichever is a business's own person. None for two of the
+     * platform's staff.
      */
-    public function canTalk(User $one, User $other, int $businessId): bool
+    public function businessOf(User $one, User $other): ?int
+    {
+        foreach ([$one, $other] as $person) {
+            if (in_array($person->role, self::TEAM_ROLES, true)) {
+                return $person->business_id;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether these two may write to each other, in this business or,
+     * with none given, as platform staff.
+     */
+    public function canTalk(User $one, User $other, ?int $businessId): bool
     {
         if ($one->id === $other->id) {
+            return false;
+        }
+
+        foreach ([[$one, $other], [$other, $one]] as [$owner, $person]) {
+            if ($owner->role === UserRole::SUPER_ADMIN) {
+                return match ($person->role) {
+                    UserRole::ACCOUNT_MANAGER => $businessId === null,
+                    UserRole::ADMIN => $businessId !== null && $person->business_id === $businessId,
+                    default => false,
+                };
+            }
+        }
+
+        if ($businessId === null) {
             return false;
         }
 
@@ -83,24 +145,53 @@ class TeamChat
     }
 
     /**
-     * The people this person can start a conversation with, in the
-     * business he is working in.
+     * The people this person can start a conversation with: in the
+     * business he is working in, or in the wide view everyone he can
+     * reach.
      *
      * @return Collection<int, User>
      */
-    public function contacts(User $user): Collection
+    public function contacts(User $user, bool $wide = false): Collection
     {
-        $businessId = $user->business_id;
-
-        if ($businessId === null || ! $this->uses($user)) {
+        if (! $this->uses($user)) {
             return collect();
         }
 
-        $team = User::query()
-            ->where('business_id', $businessId)
+        $active = fn () => User::query()
             ->where('status', UserStatus::ACTIVE->value)
             ->whereKeyNot($user->id)
             ->orderBy('name');
+
+        $owners = fn () => $active()->where('role', UserRole::SUPER_ADMIN->value)->get();
+
+        if ($user->role === UserRole::SUPER_ADMIN) {
+            return $active()
+                ->where(fn (Builder $query) => $query
+                    ->where('role', UserRole::ACCOUNT_MANAGER->value)
+                    ->orWhere(fn (Builder $query) => $query
+                        ->where('role', UserRole::ADMIN->value)
+                        ->whereNotNull('business_id')))
+                ->with('business:id,name')
+                ->get();
+        }
+
+        if ($wide && $user->role === UserRole::ACCOUNT_MANAGER) {
+            return $owners()->concat(
+                $active()
+                    ->where('role', UserRole::ADMIN->value)
+                    ->whereIn('business_id', $this->managedIds($user))
+                    ->with('business:id,name')
+                    ->get(),
+            );
+        }
+
+        $businessId = $user->business_id;
+
+        if ($businessId === null) {
+            return collect();
+        }
+
+        $team = $active()->where('business_id', $businessId);
 
         if ($user->role === UserRole::ACCOUNT_MANAGER) {
             return $this->manages($user, $businessId)
@@ -116,9 +207,37 @@ class TeamChat
             if ($manager !== null && $manager->status === UserStatus::ACTIVE) {
                 $people->push($manager);
             }
+
+            $people = $people->concat($owners());
         }
 
         return $people;
+    }
+
+    /**
+     * The conversations this person takes part in: of the business he is
+     * working in, or in the wide view of everywhere he may still read.
+     *
+     * @return Builder<Conversation>
+     */
+    public function inbox(User $user, bool $wide = false): Builder
+    {
+        $query = Conversation::withoutGlobalScope(BusinessScope::class)->of($user);
+
+        if (! $this->seesWide($user, $wide)) {
+            // No business open, nothing to list.
+            return $query->where('business_id', $user->business_id ?? 0);
+        }
+
+        if ($user->role === UserRole::ACCOUNT_MANAGER) {
+            // A business given to another manager takes its conversations
+            // out of his sight.
+            $query->where(fn (Builder $query) => $query
+                ->whereNull('business_id')
+                ->orWhereIn('business_id', $this->managedIds($user)));
+        }
+
+        return $query;
     }
 
     /**
@@ -138,33 +257,37 @@ class TeamChat
      */
     public function overseen(User $user): Builder
     {
-        $notManager = fn (Builder $query) => $query->where('role', '!=', UserRole::ACCOUNT_MANAGER->value);
+        $staff = array_map(fn (UserRole $role) => $role->value, self::STAFF_ROLES);
+        $ownPeople = fn (Builder $query) => $query->whereNotIn('role', $staff);
 
         return Conversation::query()
             ->where('business_id', $user->business_id)
             ->where('user_low_id', '!=', $user->id)
             ->where('user_high_id', '!=', $user->id)
-            ->whereHas('userLow', $notManager)
-            ->whereHas('userHigh', $notManager);
+            ->whereHas('userLow', $ownPeople)
+            ->whereHas('userHigh', $ownPeople);
     }
 
     public function canRead(User $user, Conversation $conversation): bool
     {
-        if ($conversation->business_id !== $user->business_id) {
-            return false;
-        }
-
         if ($conversation->has($user)) {
-            return true;
+            // One's own conversation, wherever one is working. An account
+            // manager keeps it only while the business is his.
+            return $user->role !== UserRole::ACCOUNT_MANAGER
+                || $conversation->business_id === null
+                || $this->manages($user, $conversation->business_id);
         }
 
-        return $this->oversees($user) && $this->overseen($user)->whereKey($conversation->id)->exists();
+        return $conversation->business_id !== null
+            && $conversation->business_id === $user->business_id
+            && $this->oversees($user)
+            && $this->overseen($user)->whereKey($conversation->id)->exists();
     }
 
     /**
      * The conversation between two people, if they have one.
      */
-    public function between(User $one, User $other, int $businessId, bool $create = false): ?Conversation
+    public function between(User $one, User $other, ?int $businessId, bool $create = false): ?Conversation
     {
         $pair = [
             'business_id' => $businessId,
@@ -172,9 +295,42 @@ class TeamChat
             'user_high_id' => max($one->id, $other->id),
         ];
 
-        return $create
-            ? Conversation::createOrFirst($pair)
-            : Conversation::where($pair)->first();
+        // The pair says where it lives, so the reader's open business
+        // must not narrow the search.
+        $find = fn () => Conversation::withoutGlobalScope(BusinessScope::class)->where($pair)->first();
+
+        if (! $create) {
+            return $find();
+        }
+
+        if ($businessId !== null) {
+            return Conversation::withoutGlobalScope(BusinessScope::class)->createOrFirst($pair);
+        }
+
+        // To a database two empty business ids are never equal, so its
+        // "one per pair" rule does not hold here: take turns instead.
+        return Cache::lock("conversation:{$pair['user_low_id']}:{$pair['user_high_id']}", 10)
+            ->block(5, fn () => $find() ?? Conversation::create($pair));
+    }
+
+    /**
+     * Whether this person may delete any message of the conversation,
+     * not only his own: the admin and the account manager in the ones
+     * they take part in, and the super admin in his. Nobody else deletes
+     * what the super admin wrote.
+     */
+    public function moderates(User $user, Conversation $conversation): bool
+    {
+        if (! $conversation->has($user)) {
+            return false;
+        }
+
+        if ($user->role === UserRole::SUPER_ADMIN) {
+            return true;
+        }
+
+        return $user->role->runsBusiness()
+            && ! User::whereKey($conversation->otherId($user))->where('role', UserRole::SUPER_ADMIN->value)->exists();
     }
 
     /**
@@ -205,15 +361,26 @@ class TeamChat
     }
 
     /**
-     * Messages waiting for this person, in the business he is working in.
+     * Messages waiting for this person: in the business he is working
+     * in, or in the wide view everywhere.
      */
-    public function unread(User $user): int
+    public function unread(User $user, bool $wide = false): int
     {
-        if ($user->business_id === null) {
-            return 0;
+        if (! $this->seesWide($user, $wide)) {
+            return $user->business_id === null
+                ? 0
+                : $this->waiting($user)->where('conversations.business_id', $user->business_id)->count();
         }
 
-        return $this->waiting($user)->where('conversations.business_id', $user->business_id)->count();
+        $waiting = $this->waiting($user);
+
+        if ($user->role === UserRole::ACCOUNT_MANAGER) {
+            $waiting->where(fn ($query) => $query
+                ->whereNull('conversations.business_id')
+                ->orWhereIn('conversations.business_id', $this->managedIds($user)));
+        }
+
+        return $waiting->count();
     }
 
     /**
@@ -225,6 +392,7 @@ class TeamChat
     public function unreadByBusiness(User $user): Collection
     {
         return $this->waiting($user)
+            ->whereNotNull('conversations.business_id')
             ->selectRaw('conversations.business_id as business_id, count(*) as total')
             ->groupBy('conversations.business_id')
             ->pluck('total', 'business_id')
@@ -247,6 +415,16 @@ class TeamChat
                 'messages.id > (case when conversations.user_low_id = ? then conversations.low_last_read_id else conversations.high_last_read_id end)',
                 [$user->id],
             );
+    }
+
+    /**
+     * The businesses an account manager looks after.
+     *
+     * @return array<int, int>
+     */
+    private function managedIds(User $user): array
+    {
+        return Business::where('account_manager_id', $user->id)->pluck('id')->all();
     }
 
     /**

@@ -42,9 +42,14 @@ const EVERY = 60_000;
  * Keep the number fresh: from every page visit, then by asking the
  * server while the tab is in front. Does nothing when `enabled` is false
  * (a role with no messages).
+ *
+ * `wide` counts every business at once: the account manager's own menu
+ * and the super admin's. A screen shows one menu at a time, so the two
+ * counts never meet in the one number kept here.
  */
-export function useMessagesUnreadSync(enabled: boolean): void {
-    const shared = usePage<PageProps>().props.messagesUnread;
+export function useMessagesUnreadSync(enabled: boolean, wide = false): void {
+    const props = usePage<PageProps>().props;
+    const shared = wide ? props.messagesUnreadAll : props.messagesUnread;
 
     useEffect(() => {
         if (enabled && typeof shared === 'number') {
@@ -62,7 +67,7 @@ export function useMessagesUnreadSync(enabled: boolean): void {
                 return;
             }
 
-            fetch(unread.url(), {
+            fetch(unread.url(wide ? { query: { wide: 1 } } : undefined), {
                 headers: {
                     Accept: 'application/json',
                     'X-Requested-With': 'XMLHttpRequest',
@@ -85,5 +90,5 @@ export function useMessagesUnreadSync(enabled: boolean): void {
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', ask);
         };
-    }, [enabled]);
+    }, [enabled, wide]);
 }

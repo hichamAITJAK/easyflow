@@ -1,5 +1,11 @@
 import { router, usePage } from '@inertiajs/react';
-import { Building2, Check, ChevronsUpDown, LayoutGrid } from 'lucide-react';
+import {
+    Building2,
+    Check,
+    ChevronsUpDown,
+    LayoutGrid,
+    MessagesSquare,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -18,7 +24,7 @@ import {
 } from '@/components/ui/popover';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { dashboard } from '@/routes/manager';
+import { dashboard, messages } from '@/routes/manager';
 import { open as openBusiness } from '@/routes/manager/businesses';
 import type { PageProps } from '@/types';
 
@@ -32,7 +38,7 @@ import type { PageProps } from '@/types';
  */
 export function BusinessSwitcher() {
     const { t } = useTranslation();
-    const { auth } = usePage<PageProps>().props;
+    const { auth, messagesUnreadAll } = usePage<PageProps>().props;
     const [open, setOpen] = useState(false);
     const [switching, setSwitching] = useState<number | null>(null);
 
@@ -43,10 +49,13 @@ export function BusinessSwitcher() {
     }
 
     const current = businesses.find((business) => business.open) ?? null;
-    // An admin of another business wrote to him: say so on the way there.
-    const elsewhere = businesses.some(
-        (business) => !business.open && (business.unread ?? 0) > 0,
-    );
+    // Everything waiting for him, wherever it is: his businesses and the
+    // super admin.
+    const waiting =
+        typeof messagesUnreadAll === 'number' ? messagesUnreadAll : 0;
+    // Someone outside the business he has open wrote to him: say so on
+    // the way there.
+    const elsewhere = waiting > (current?.unread ?? 0);
 
     const switchTo = (id: number) => {
         setOpen(false);
@@ -95,7 +104,7 @@ export function BusinessSwitcher() {
                     {elsewhere && (
                         <span
                             className="size-2 flex-none rounded-full bg-[#F2602F]"
-                            title={t('Unread messages in another business')}
+                            title={t('Unread messages elsewhere')}
                         />
                     )}
                     <ChevronsUpDown
@@ -146,6 +155,28 @@ export function BusinessSwitcher() {
                         </CommandGroup>
                         <CommandSeparator />
                         <CommandGroup>
+                            <CommandItem
+                                value="all-my-messages"
+                                className="gap-2.5"
+                                onSelect={() => {
+                                    setOpen(false);
+                                    router.visit(messages().url);
+                                }}
+                            >
+                                <MessagesSquare className="size-4" />
+                                <span className="min-w-0 flex-1 truncate">
+                                    {t('All my messages')}
+                                </span>
+                                {waiting > 0 && (
+                                    <span className="flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-full bg-[#F2602F] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums">
+                                        {waiting > 99 ? '99+' : waiting}
+                                        <span className="sr-only">
+                                            {' '}
+                                            {t('unread messages')}
+                                        </span>
+                                    </span>
+                                )}
+                            </CommandItem>
                             <CommandItem
                                 value="all-my-businesses"
                                 className="gap-2.5"

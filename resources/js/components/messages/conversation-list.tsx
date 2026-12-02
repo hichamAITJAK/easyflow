@@ -1,4 +1,10 @@
-import { Ban, Image as ImageIcon, Package, Search } from 'lucide-react';
+import {
+    Ban,
+    Building2,
+    Image as ImageIcon,
+    Package,
+    Search,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
     PairAvatar,
@@ -289,7 +295,22 @@ function Row({
 
                 <span className="mt-1.5 flex flex-wrap gap-1">
                     {other ? (
-                        <RoleTag role={other.role} />
+                        <>
+                            <RoleTag role={other.role} />
+                            {/* Several businesses in one list: say
+                                which one this person is from. */}
+                            {other.business && (
+                                <span className="inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-full border px-2 text-[11px] leading-none font-medium text-muted-foreground">
+                                    <Building2
+                                        className="size-3 flex-none"
+                                        aria-hidden
+                                    />
+                                    <span className="truncate">
+                                        {other.business}
+                                    </span>
+                                </span>
+                            )}
+                        </>
                     ) : (
                         people.map((person) => (
                             <RoleTag key={person.id} role={person.role} />

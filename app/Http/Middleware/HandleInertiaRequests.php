@@ -50,6 +50,9 @@ class HandleInertiaRequests extends Middleware
             ],
             // Messages waiting for this person, for the count in the menu.
             'messagesUnread' => fn () => $this->messagesUnread($request),
+            // The same across every business, for the account manager's
+            // own menu and the super admin's. Null for everyone else.
+            'messagesUnreadAll' => fn () => $this->messagesUnreadAll($request),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'toast' => fn () => Inertia::getFlashed($request)['toast'] ?? null,
             'locale' => app()->getLocale(),
@@ -90,6 +93,17 @@ class HandleInertiaRequests extends Middleware
         $chat = app(TeamChat::class);
 
         return $user !== null && $chat->uses($user) ? $chat->unread($user) : 0;
+    }
+
+    protected function messagesUnreadAll(Request $request): ?int
+    {
+        $user = $request->user();
+
+        if ($user === null || ! in_array($user->role, TeamChat::STAFF_ROLES, true)) {
+            return null;
+        }
+
+        return app(TeamChat::class)->unread($user, wide: true);
     }
 
     /**
