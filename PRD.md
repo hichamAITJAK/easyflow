@@ -110,9 +110,12 @@ into detailed use cases in section 6.
     The rules live in `TeamChat`.
     - Who talks to whom: the admin with everyone in his team; team
       members (confirmation, fulfilment, delivery) with each other; the
-      account manager with the business's admins only; the super admin
-      with every account manager and the admin of every business. The
-      teams cannot reach the account manager or the super admin.
+      account manager with everyone in the team of a business he looks
+      after (admins, confirmation, fulfilment, delivery); the super
+      admin with every account manager and the admin of every business.
+      With the team (not the admins) the account manager writes first
+      and they answer: he is not in their "New conversation" list
+      (`TeamChat::canStart`). The teams cannot reach the super admin.
       Creatives editors have no messages (`use-messages`).
     - Where a conversation lives: in the business of whichever of the
       two is a business's own person (`conversations.business_id`). The

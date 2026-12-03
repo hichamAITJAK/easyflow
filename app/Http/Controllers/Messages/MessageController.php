@@ -163,7 +163,11 @@ class MessageController extends Controller
 
             $place = $this->place($user, $other, $wide);
             $conversation = $this->chat->between($user, $other, $place);
-            $canWrite = $this->chat->canTalk($user, $other, $place) && $other->status === UserStatus::ACTIVE;
+            // Answering is open to whoever may talk; writing first is not
+            // (the team does not write first to the account manager).
+            $canWrite = $other->status === UserStatus::ACTIVE && ($conversation !== null
+                ? $this->chat->canTalk($user, $other, $place)
+                : $this->chat->canStart($user, $other, $place));
 
             // Nothing written yet, and nobody to write to: nothing to show.
             abort_if($conversation === null && ! $canWrite, 404);
@@ -240,6 +244,11 @@ class MessageController extends Controller
         $businessId = $this->place($user, $recipient, $wide);
 
         abort_unless($this->chat->canTalk($user, $recipient, $businessId), 403);
+        // The first message needs the right to write first.
+        abort_unless(
+            $this->chat->canStart($user, $recipient, $businessId) || $this->chat->between($user, $recipient, $businessId) !== null,
+            403,
+        );
         abort_unless($recipient->status === UserStatus::ACTIVE, 403, __('This person no longer works here.'));
 
         $data = $request->validate([

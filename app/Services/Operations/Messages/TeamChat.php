@@ -20,8 +20,9 @@ use Illuminate\Support\Facades\Storage;
  *
  *  - Admin ↔ everyone in his team.
  *  - Team members ↔ each other.
- *  - Account manager ↔ the business's admins only. The team cannot
- *    reach him.
+ *  - Account manager ↔ everyone in the team of a business he looks
+ *    after. With the admins either side writes first; with the rest of
+ *    the team he does, and they answer (see canStart()).
  *  - Super admin ↔ every account manager and the admin of every
  *    business. The teams cannot reach him.
  *  - The admin, and the account manager working in the business, can
@@ -135,13 +136,28 @@ class TeamChat
 
         foreach ([[$one, $other], [$other, $one]] as [$manager, $person]) {
             if ($manager->role === UserRole::ACCOUNT_MANAGER) {
-                return $person->role === UserRole::ADMIN
-                    && $person->business_id === $businessId
-                    && $this->manages($manager, $businessId);
+                return $this->isTeamMember($person, $businessId) && $this->manages($manager, $businessId);
             }
         }
 
         return $this->isTeamMember($one, $businessId) && $this->isTeamMember($other, $businessId);
+    }
+
+    /**
+     * Whether this person may write first to the other. Everyone who may
+     * talk may, but for the team towards the account manager: he is not
+     * one of their colleagues, so he writes first and they answer. The
+     * admins reach him as they please.
+     */
+    public function canStart(User $user, User $other, ?int $businessId): bool
+    {
+        if (! $this->canTalk($user, $other, $businessId)) {
+            return false;
+        }
+
+        return $other->role !== UserRole::ACCOUNT_MANAGER
+            || ! in_array($user->role, self::TEAM_ROLES, true)
+            || $user->role === UserRole::ADMIN;
     }
 
     /**
@@ -175,10 +191,12 @@ class TeamChat
                 ->get();
         }
 
+        $teamRoles = array_map(fn (UserRole $role) => $role->value, self::TEAM_ROLES);
+
         if ($wide && $user->role === UserRole::ACCOUNT_MANAGER) {
             return $owners()->concat(
                 $active()
-                    ->where('role', UserRole::ADMIN->value)
+                    ->whereIn('role', $teamRoles)
                     ->whereIn('business_id', $this->managedIds($user))
                     ->with('business:id,name')
                     ->get(),
@@ -191,15 +209,13 @@ class TeamChat
             return collect();
         }
 
-        $team = $active()->where('business_id', $businessId);
+        $team = $active()->where('business_id', $businessId)->whereIn('role', $teamRoles);
 
         if ($user->role === UserRole::ACCOUNT_MANAGER) {
-            return $this->manages($user, $businessId)
-                ? $team->where('role', UserRole::ADMIN->value)->get()
-                : collect();
+            return $this->manages($user, $businessId) ? $team->get() : collect();
         }
 
-        $people = $team->whereIn('role', array_map(fn (UserRole $role) => $role->value, self::TEAM_ROLES))->get();
+        $people = $team->get();
 
         if ($user->role === UserRole::ADMIN) {
             $manager = Business::find($businessId)?->accountManager;

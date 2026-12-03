@@ -138,8 +138,6 @@ export function usePersonLine(): (person: ChatPerson) => string {
     return (person) => {
         const role = t(CHAT_ROLE_LABELS[person.role] ?? person.role);
 
-        const where = person.city ?? person.business;
-
-        return where ? `${role} · ${where}` : role;
+        return [role, person.city, person.business].filter(Boolean).join(' · ');
     };
 }

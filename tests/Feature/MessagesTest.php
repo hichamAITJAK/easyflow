@@ -86,26 +86,59 @@ test('team members write to each other', function () {
     say($driver, $packer, ['body' => 'Is the parcel ready?'])->assertCreated();
 });
 
-test('the account manager talks to admins only, and the team cannot reach him', function () {
+test('the account manager writes to everyone in his business; the team answers but does not write first', function () {
     $admin = chatUser(UserRole::ADMIN);
     $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
+    $driver = chatUser(UserRole::DELIVERY_GUY, $admin->business_id);
+    $packer = chatUser(UserRole::FULFILMENT_AGENT, $admin->business_id);
+    $editor = chatUser(UserRole::CREATIVES_EDITOR, $admin->business_id);
+    $stranger = chatUser(UserRole::CONFIRMATION_AGENT);
     $manager = chatManager($admin->business_id);
 
     say($manager, $admin, ['body' => 'Your return rate went up.'])->assertCreated();
     say($admin, $manager, ['body' => 'I am looking at it.'])->assertCreated();
 
+    // The team does not write first to him, and is not offered him.
     say($agent, $manager, ['body' => 'Hello'])->assertForbidden();
-    say($manager, $agent, ['body' => 'Hello'])->assertForbidden();
-
-    // He is offered the admins; the agent is not offered him.
-    $this->actingAs($manager)->get(route('messages.index'))
-        ->assertInertia(fn ($page) => $page->where('contacts', fn ($contacts) => collect($contacts)->pluck('id')->all() === [$admin->id]));
-
+    $this->actingAs($agent)->getJson(route('messages.thread', ['user' => $manager->id]))->assertNotFound();
     $this->actingAs($agent)->get(route('messages.index'))
         ->assertInertia(fn ($page) => $page->where('contacts', fn ($contacts) => ! collect($contacts)->pluck('id')->contains($manager->id)));
 
+    // He writes to each of them, and then they answer.
+    foreach ([$agent, $driver, $packer] as $person) {
+        say($manager, $person, ['body' => 'Hello'])->assertCreated();
+        say($person, $manager, ['body' => 'Yes?'])->assertCreated();
+
+        $this->actingAs($person)->getJson(route('messages.thread', ['user' => $manager->id]))
+            ->assertOk()
+            ->assertJsonCount(2, 'messages')
+            ->assertJsonPath('can_write', true);
+    }
+
+    // Never a creatives editor, never another business's people.
+    say($manager, $editor, ['body' => 'Hello'])->assertForbidden();
+    say($manager, $stranger, ['body' => 'Hello'])->assertForbidden();
+
+    // He is offered the whole team; the admin is offered him.
+    $this->actingAs($manager)->get(route('messages.index'))
+        ->assertInertia(fn ($page) => $page->where('contacts', fn ($contacts) => collect($contacts)->pluck('id')->sort()->values()->all()
+            === collect([$admin->id, $agent->id, $driver->id, $packer->id])->sort()->values()->all()));
+
     $this->actingAs($admin)->get(route('messages.index'))
         ->assertInertia(fn ($page) => $page->where('contacts', fn ($contacts) => collect($contacts)->pluck('id')->contains($manager->id)));
+
+    // From his own menu too, each named with the business.
+    $this->actingAs($manager)->get(route('manager.messages'))
+        ->assertInertia(fn ($page) => $page->where('contacts', fn ($contacts) => collect($contacts)->pluck('business', 'id')->sortKeys()->all()
+            === collect([$admin->id => 'Acme', $agent->id => 'Acme', $driver->id => 'Acme', $packer->id => 'Acme'])->sortKeys()->all()));
+
+    // His conversations with the team stay between the two: the admin
+    // does not find them in the team's.
+    $this->actingAs($admin)->getJson(route('messages.feed', ['scope' => 'team']))->assertJsonCount(0, 'conversations');
+
+    // A business given to someone else: the agent can no longer answer.
+    app(AccountManagerService::class)->assign($manager, []);
+    say($agent, $manager->fresh(), ['body' => 'Still there?'])->assertForbidden();
 });
 
 test('nobody writes outside their business, and creatives editors are not part of messages', function () {
