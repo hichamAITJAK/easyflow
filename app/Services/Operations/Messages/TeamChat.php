@@ -18,17 +18,18 @@ use Illuminate\Support\Facades\Storage;
 /**
  * The rules of team messages: who can talk to whom, who can read what.
  *
- *  - Admin ↔ everyone in his team.
- *  - Team members ↔ each other.
+ *  - The business admin has no messages at all: he neither writes nor
+ *    reads, and nobody can write to him.
+ *  - Team members (confirmation and fulfilment agents) ↔ each other.
  *  - Account manager ↔ everyone in the team of a business he looks
- *    after. With the admins either side writes first; with the rest of
- *    the team he does, and they answer (see canStart()).
- *  - Super admin ↔ every account manager and the admin of every
- *    business. The teams cannot reach him.
- *  - The admin, and the account manager working in the business, can
- *    read the conversations of the team without taking part in them.
- *    Nobody reads a conversation with the account manager or the super
- *    admin but its two people.
+ *    after. He writes first, and they answer (see canStart()).
+ *  - Super admin ↔ every account manager. The teams cannot reach him.
+ *  - The account manager working in the business can read the
+ *    conversations of the team without taking part in them. Nobody else
+ *    reads a conversation with the account manager or the super admin
+ *    but its two people.
+ *  - The super admin, with a business open, reads every conversation of
+ *    that business (the account manager's included) without taking part.
  *  - Creatives editors are not part of it.
  *
  * A conversation belongs to the business of whichever of the two is a
@@ -38,19 +39,19 @@ use Illuminate\Support\Facades\Storage;
  * Two views exist. Inside a business, a person sees the conversations of
  * that business. From his own menu ("wide"), an account manager sees his
  * conversations of every business he looks after, and the super admin
- * sees all of his: he has no other view.
+ * sees all of his. With no business open, the super admin has only the
+ * wide view, and there reads every conversation of the platform, of
+ * every business, without taking part ("Everyone").
  *
  * Every screen and every write goes through here, so the rules live in
  * one place.
  */
 class TeamChat
 {
-    /** The business's own people who use messages. */
+    /** The business's own people who use messages: not its admin. */
     public const TEAM_ROLES = [
-        UserRole::ADMIN,
         UserRole::CONFIRMATION_AGENT,
         UserRole::FULFILMENT_AGENT,
-        UserRole::DELIVERY_GUY,
     ];
 
     /** Platform staff: they belong to no business. */
@@ -61,7 +62,6 @@ class TeamChat
 
     /** Who may send, see and open an order inside a conversation. */
     public const ORDER_ROLES = [
-        UserRole::ADMIN,
         UserRole::ACCOUNT_MANAGER,
         UserRole::CONFIRMATION_AGENT,
     ];
@@ -77,8 +77,11 @@ class TeamChat
      */
     public function seesWide(User $user, bool $asked): bool
     {
-        return $user->role === UserRole::SUPER_ADMIN
-            || ($asked && $user->role === UserRole::ACCOUNT_MANAGER);
+        if ($user->role === UserRole::SUPER_ADMIN) {
+            return $asked || $user->business_id === null;
+        }
+
+        return $asked && $user->role === UserRole::ACCOUNT_MANAGER;
     }
 
     /** Whether this person belongs to the business's own team. */
@@ -122,11 +125,7 @@ class TeamChat
 
         foreach ([[$one, $other], [$other, $one]] as [$owner, $person]) {
             if ($owner->role === UserRole::SUPER_ADMIN) {
-                return match ($person->role) {
-                    UserRole::ACCOUNT_MANAGER => $businessId === null,
-                    UserRole::ADMIN => $businessId !== null && $person->business_id === $businessId,
-                    default => false,
-                };
+                return $person->role === UserRole::ACCOUNT_MANAGER && $businessId === null;
             }
         }
 
@@ -146,8 +145,7 @@ class TeamChat
     /**
      * Whether this person may write first to the other. Everyone who may
      * talk may, but for the team towards the account manager: he is not
-     * one of their colleagues, so he writes first and they answer. The
-     * admins reach him as they please.
+     * one of their colleagues, so he writes first and they answer.
      */
     public function canStart(User $user, User $other, ?int $businessId): bool
     {
@@ -156,8 +154,7 @@ class TeamChat
         }
 
         return $other->role !== UserRole::ACCOUNT_MANAGER
-            || ! in_array($user->role, self::TEAM_ROLES, true)
-            || $user->role === UserRole::ADMIN;
+            || ! in_array($user->role, self::TEAM_ROLES, true);
     }
 
     /**
@@ -181,14 +178,8 @@ class TeamChat
         $owners = fn () => $active()->where('role', UserRole::SUPER_ADMIN->value)->get();
 
         if ($user->role === UserRole::SUPER_ADMIN) {
-            return $active()
-                ->where(fn (Builder $query) => $query
-                    ->where('role', UserRole::ACCOUNT_MANAGER->value)
-                    ->orWhere(fn (Builder $query) => $query
-                        ->where('role', UserRole::ADMIN->value)
-                        ->whereNotNull('business_id')))
-                ->with('business:id,name')
-                ->get();
+            // Only the account managers; inside a business he only reads.
+            return $wide ? $active()->where('role', UserRole::ACCOUNT_MANAGER->value)->get() : collect();
         }
 
         $teamRoles = array_map(fn (UserRole $role) => $role->value, self::TEAM_ROLES);
@@ -215,19 +206,7 @@ class TeamChat
             return $this->manages($user, $businessId) ? $team->get() : collect();
         }
 
-        $people = $team->get();
-
-        if ($user->role === UserRole::ADMIN) {
-            $manager = Business::find($businessId)?->accountManager;
-
-            if ($manager !== null && $manager->status === UserStatus::ACTIVE) {
-                $people->push($manager);
-            }
-
-            $people = $people->concat($owners());
-        }
-
-        return $people;
+        return $team->get();
     }
 
     /**
@@ -257,29 +236,51 @@ class TeamChat
     }
 
     /**
-     * Whether this person reads the team's conversations: the admin, and
-     * the account manager working in the business.
+     * Whether this person reads the team's conversations: the platform
+     * staff (account manager, super admin) working in the business. The
+     * super admin with no business open reads everyone's.
      */
     public function oversees(User $user): bool
     {
-        return $user->role->runsBusiness() && $user->business_id !== null;
+        return $this->overseesPlatform($user)
+            || (in_array($user->role, self::STAFF_ROLES, true) && $user->business_id !== null);
+    }
+
+    /** The super admin, no business open: every conversation is his to read. */
+    public function overseesPlatform(User $user): bool
+    {
+        return $user->role === UserRole::SUPER_ADMIN && $user->business_id === null;
     }
 
     /**
      * The conversations an overseer reads without taking part: every
-     * conversation of the business between two of its own people.
+     * conversation of the business between two of its own people. The
+     * super admin reads the account manager's ones too: every
+     * conversation of the business but his own.
      *
      * @return Builder<Conversation>
      */
     public function overseen(User $user): Builder
     {
+        if ($this->overseesPlatform($user)) {
+            return Conversation::withoutGlobalScope(BusinessScope::class)
+                ->where('user_low_id', '!=', $user->id)
+                ->where('user_high_id', '!=', $user->id);
+        }
+
+        $query = Conversation::query()
+            ->where('business_id', $user->business_id)
+            ->where('user_low_id', '!=', $user->id)
+            ->where('user_high_id', '!=', $user->id);
+
+        if ($user->role === UserRole::SUPER_ADMIN) {
+            return $query;
+        }
+
         $staff = array_map(fn (UserRole $role) => $role->value, self::STAFF_ROLES);
         $ownPeople = fn (Builder $query) => $query->whereNotIn('role', $staff);
 
-        return Conversation::query()
-            ->where('business_id', $user->business_id)
-            ->where('user_low_id', '!=', $user->id)
-            ->where('user_high_id', '!=', $user->id)
+        return $query
             ->whereHas('userLow', $ownPeople)
             ->whereHas('userHigh', $ownPeople);
     }
@@ -292,6 +293,10 @@ class TeamChat
             return $user->role !== UserRole::ACCOUNT_MANAGER
                 || $conversation->business_id === null
                 || $this->manages($user, $conversation->business_id);
+        }
+
+        if ($this->overseesPlatform($user)) {
+            return true;
         }
 
         return $conversation->business_id !== null
@@ -331,9 +336,9 @@ class TeamChat
 
     /**
      * Whether this person may delete any message of the conversation,
-     * not only his own: the admin and the account manager in the ones
-     * they take part in, and the super admin in his. Nobody else deletes
-     * what the super admin wrote.
+     * not only his own: the account manager in the ones he takes part in,
+     * and the super admin in his. Nobody else deletes what the super
+     * admin wrote.
      */
     public function moderates(User $user, Conversation $conversation): bool
     {
@@ -345,14 +350,14 @@ class TeamChat
             return true;
         }
 
-        return $user->role->runsBusiness()
+        return $user->role === UserRole::ACCOUNT_MANAGER
             && ! User::whereKey($conversation->otherId($user))->where('role', UserRole::SUPER_ADMIN->value)->exists();
     }
 
     /**
      * Whether an order may travel in a conversation between these two:
-     * orders are for the account manager, the admin and the confirmation
-     * agents, never for delivery or fulfilment.
+     * orders are for the account manager and the confirmation agents,
+     * never for fulfilment.
      */
     public function canShareOrders(User $one, User $other): bool
     {

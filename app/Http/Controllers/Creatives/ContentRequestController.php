@@ -5,12 +5,12 @@ namespace App\Http\Controllers\Creatives;
 use App\Enums\CreativeProductStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
-use App\Models\CommissionLedgerEntry;
 use App\Models\ContentRequest;
+use App\Models\CreativeCommission;
 use App\Models\CreativeProduct;
 use App\Models\User;
 use App\Services\Creatives\ContentRequestService;
-use App\Services\Operations\Commissions\CommissionService;
+use App\Services\Creatives\CreativePayService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,26 +18,23 @@ use Inertia\Inertia;
 use InvalidArgumentException;
 
 /**
- * The review queue's actions. Admin actions are gated by `manage-users`
- * in the routes; the editor ones check that the request is theirs.
+ * The review queue's actions. The super admin's sit in the platform routes
+ * (manage-platform); the editor ones check that the request is theirs.
  */
 class ContentRequestController extends Controller
 {
     public function __construct(
         private readonly ContentRequestService $requests,
-        private readonly CommissionService $commissions,
     ) {}
 
-    /* ───────────── admin ───────────── */
+    /* ───────────── super admin ───────────── */
 
     public function store(Request $request): RedirectResponse
     {
-        $businessId = $request->user()->business_id;
-
         $data = $request->validate([
-            'product_id' => ['required', Rule::exists(CreativeProduct::class, 'id')->where('business_id', $businessId)],
+            'product_id' => ['required', Rule::exists(CreativeProduct::class, 'id')],
             'editor_ids' => ['required', 'array', 'min:1'],
-            'editor_ids.*' => ['integer', Rule::exists(User::class, 'id')->where('business_id', $businessId)->where('role', UserRole::CREATIVES_EDITOR->value)],
+            'editor_ids.*' => ['integer', Rule::exists(User::class, 'id')->where('role', UserRole::CREATIVES_EDITOR->value)],
             ...$this->itemRules(withDirections: true),
             'note' => ['nullable', 'string', 'max:2000'],
         ]);
@@ -107,25 +104,23 @@ class ContentRequestController extends Controller
         return back();
     }
 
+    /** "Mark paid" on one editor pay row: the platform sent the money. */
     /**
-     * "Mark paid" on a creative pay row. Payment lives on invoices, so this
-     * wraps the row in a one-line invoice (unless it already has one) and
-     * marks that invoice paid — the same thing the Commissions page does
-     * in two steps.
+     * Pay one line on its own: it gets its own invoice, paid at once. A
+     * line already on an invoice is paid with that invoice, from Creative
+     * commissions.
      */
-    public function pay(Request $request, CommissionLedgerEntry $entry): RedirectResponse
+    public function pay(CreativeCommission $entry, CreativePayService $pay): RedirectResponse
     {
-        abort_unless($entry->business_id === $request->user()->business_id && $entry->entry_type === 'creative', 404);
+        abort_if($entry->paid_at !== null, 422, __('Already paid.'));
+        abort_if($entry->creative_invoice_id !== null, 422, __('This line is on an invoice: pay the invoice.'));
+        abort_if($entry->editor_id === null, 422, __('This editor no longer exists.'));
 
-        $invoice = $entry->invoice ?? $this->commissions->generateInvoice($entry->business_id, $entry->user_id, [$entry->id]);
-
-        abort_if($invoice->status === 'paid', 422, __('Already paid.'));
-
-        $this->commissions->markInvoicePaid($invoice);
+        $pay->payLine($entry);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Paid — :amount MAD to :name.', [
             'amount' => number_format((float) $entry->amount),
-            'name' => $entry->user?->name ?? __('the editor'),
+            'name' => $entry->editor?->name ?? __('the editor'),
         ])]);
 
         return back();
@@ -173,7 +168,7 @@ class ContentRequestController extends Controller
         abort_unless($editor->role === UserRole::CREATIVES_EDITOR, 403);
 
         $data = $request->validate([
-            'product_id' => ['required', Rule::exists(CreativeProduct::class, 'id')->where('business_id', $editor->business_id)],
+            'product_id' => ['required', Rule::exists(CreativeProduct::class, 'id')],
             ...$this->itemRules(withDirections: false),
             'drive_url' => ['required', 'url', 'max:2048'],
             'note' => ['nullable', 'string', 'max:2000'],

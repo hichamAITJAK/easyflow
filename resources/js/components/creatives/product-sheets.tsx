@@ -20,7 +20,7 @@ import {
     status as productStatus,
     store as storeProduct,
     update as updateProduct,
-} from '@/routes/creatives/products';
+} from '@/routes/super-admin/creatives/products';
 import type { CreativeKind, CreativeProduct, Person } from '@/types/creatives';
 
 type Errors = Record<string, string>;
@@ -261,7 +261,9 @@ export function NewProductSheet({
                     />
                 ) : (
                     <p className="text-sm text-muted-foreground">
-                        {t('Add a creatives editor from the Team page first.')}
+                        {t(
+                            'Add a creatives editor from Creative editors first.',
+                        )}
                     </p>
                 )}
                 <InputError message={errors.editor_ids} />

@@ -42,7 +42,6 @@ class FixDoubleCommissionsCommand extends Command
             ->whereNotNull('entries.order_id')
             ->whereNull('entries.description')
             ->whereNull('entries.performance_target_id')
-            ->whereNull('entries.content_request_id')
             ->where('rules.amount_type', CommissionAmountType::FIXED->value)
             ->when($this->option('business'), fn ($query, $id) => $query->where('entries.business_id', $id))
             ->groupBy('entries.order_id', 'entries.user_id', 'entries.commission_rule_id')

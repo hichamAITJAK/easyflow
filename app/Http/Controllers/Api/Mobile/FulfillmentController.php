@@ -68,8 +68,7 @@ class FulfillmentController extends Controller
             'ready_to_prepare' => $this->applyFulfilmentStoreScope(Order::where('business_id', $businessId), $request->user())
                 ->where('delivery_status', OrderDeliveryStatus::AWAITING_PICKUP)
                 ->count(),
-            // A refused parcel is on its way back too (a delivery guy brings
-            // it straight to the warehouse, with no "returned" step first).
+            // A refused parcel is on its way back too.
             'returns_pending' => $this->applyFulfilmentStoreScope(Order::where('business_id', $businessId), $request->user())
                 ->whereIn('delivery_status', [OrderDeliveryStatus::RETURNED_IN_TRANSIT, OrderDeliveryStatus::REFUSED])
                 ->count(),
@@ -104,7 +103,7 @@ class FulfillmentController extends Controller
         $total = (clone $query)->count();
 
         $orders = $query
-            ->with(['store:id,name', 'deliveryAccount.courier', 'deliveryGuy:id,name', 'items.product', 'items.variant'])
+            ->with(['store:id,name', 'deliveryAccount.courier', 'items.product', 'items.variant'])
             ->orderBy('shipped_at')
             ->orderBy('id')
             ->limit(self::PENDING_LIMIT)
@@ -208,7 +207,7 @@ class FulfillmentController extends Controller
         $scanActions = [OrderDeliveryStatus::READY_FOR_PICKUP->value, OrderDeliveryStatus::RETURN_RECEIVED->value];
 
         $events = OrderStatusEvent::query()
-            ->with(['order:id,reference,courier_tracking_number,customer_name,customer_address,customer_city,delivery_account_id', 'order.deliveryAccount.courier:id,name', 'order.deliveryGuy:id,name'])
+            ->with(['order:id,reference,courier_tracking_number,customer_name,customer_address,customer_city,delivery_account_id', 'order.deliveryAccount.courier:id,name'])
             ->where('business_id', $request->user()->business_id)
             ->where('changed_by_user_id', $request->user()->id)
             ->whereIn('to_status', $scanActions)
@@ -246,8 +245,7 @@ class FulfillmentController extends Controller
                 'customer_name' => $event->order?->customer_name,
                 'reference' => $event->order?->reference,
                 'customer_city' => $event->order?->customer_city,
-                'courier' => $event->order?->deliveryAccount?->courier?->name
-                    ?? ($event->order?->deliveryGuy ? __('Own delivery').' · '.$event->order->deliveryGuy->name : null),
+                'courier' => $event->order?->deliveryAccount?->courier?->name,
                 'from_status' => $event->from_status,
                 'to_status' => $event->to_status,
                 'created_at' => $event->created_at,
@@ -381,14 +379,13 @@ class FulfillmentController extends Controller
     private function orderPayload(Order $order): array
     {
         $order->makeVisible(['customer_name', 'customer_address']);
-        $order->loadMissing(['items.product', 'items.variant', 'deliveryGuy:id,name']);
+        $order->loadMissing(['items.product', 'items.variant']);
 
         return [
             'id' => $order->id,
             'reference' => $order->reference,
             'store' => $order->store?->name,
-            'courier' => $order->deliveryAccount?->courier?->name
-                ?? ($order->deliveryGuy ? __('Own delivery').' · '.$order->deliveryGuy->name : null),
+            'courier' => $order->deliveryAccount?->courier?->name,
             'customer_name' => $order->customer_name,
             'customer_address' => $order->customer_address,
             'customer_city' => $order->customer_city,

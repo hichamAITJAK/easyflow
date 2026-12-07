@@ -69,7 +69,9 @@ export function ThreadPane({
     onDiscard,
     onEdit,
     onRemove,
-    canEdit,
+    onReact,
+    reactionChoices,
+    editTimeLeft,
 }: {
     thread: ThreadState;
     pending: PendingMessage[];
@@ -83,7 +85,13 @@ export function ThreadPane({
     onDiscard: (key: string) => void;
     onEdit: (id: number, body: string) => Promise<void>;
     onRemove: (id: number) => Promise<void>;
-    canEdit: (message: ChatMessage) => boolean;
+    onReact: (
+        message: ChatMessage,
+        emoji: string,
+        you: string,
+    ) => Promise<void>;
+    reactionChoices: string[];
+    editTimeLeft: (id: number) => number;
 }) {
     const { t, locale } = useTranslation();
     const line = usePersonLine();
@@ -518,12 +526,9 @@ export function ThreadPane({
                                         showName={!own}
                                         showMeta={last}
                                         first={first}
-                                        canReply={own && thread.canWrite}
-                                        canEdit={() =>
-                                            own &&
-                                            thread.canWrite &&
-                                            canEdit(message)
-                                        }
+                                        canWrite={own && thread.canWrite}
+                                        editTimeLeft={editTimeLeft}
+                                        maxLength={limits.length}
                                         onReply={() => {
                                             setReplyTo(message);
                                             composer.current?.focus();
@@ -532,6 +537,20 @@ export function ThreadPane({
                                             onEdit(message.id, text)
                                         }
                                         onDelete={() => setDeleting(message)}
+                                        reactionChoices={reactionChoices}
+                                        onReact={(emoji) => {
+                                            onReact(
+                                                message,
+                                                emoji,
+                                                t('You'),
+                                            ).catch(() =>
+                                                toast.error(
+                                                    t(
+                                                        'The reaction was not saved. Try again.',
+                                                    ),
+                                                ),
+                                            );
+                                        }}
                                         onOpenPhoto={() =>
                                             setPhotoIndex(
                                                 photos.findIndex(

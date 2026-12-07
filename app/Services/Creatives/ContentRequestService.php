@@ -4,9 +4,9 @@ namespace App\Services\Creatives;
 
 use App\Enums\ContentRequestStatus;
 use App\Enums\CreativeProductStatus;
-use App\Models\CommissionLedgerEntry;
 use App\Models\ContentRequest;
 use App\Models\ContentRequestItem;
+use App\Models\CreativeCommission;
 use App\Models\CreativeProduct;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -37,7 +37,6 @@ class ContentRequestService
     {
         return DB::transaction(fn () => collect($editorIds)->map(function (int $editorId) use ($product, $items, $note) {
             $request = ContentRequest::create([
-                'business_id' => $product->business_id,
                 'creative_product_id' => $product->id,
                 'editor_id' => $editorId,
                 'origin' => 'admin',
@@ -66,7 +65,6 @@ class ContentRequestService
 
         return DB::transaction(function () use ($editor, $product, $items, $driveUrl, $note) {
             $request = ContentRequest::create([
-                'business_id' => $product->business_id,
                 'creative_product_id' => $product->id,
                 'editor_id' => $editor->id,
                 'origin' => 'editor',
@@ -158,7 +156,7 @@ class ContentRequestService
 
     /**
      * Terminal. Atomically: status + validated_at, the editor's pay row
-     * in the shared commission ledger, and the product's counters.
+     * in the platform's creative_commissions, and the product's counters.
      */
     public function validate(ContentRequest $request, int $amountMad): ContentRequest
     {
@@ -176,13 +174,10 @@ class ContentRequestService
                 'validated_at' => now(),
             ]);
 
-            CommissionLedgerEntry::create([
-                'business_id' => $request->business_id,
-                'user_id' => $request->editor_id,
-                'order_id' => null,
+            CreativeCommission::create([
+                'editor_id' => $request->editor_id,
                 'content_request_id' => $request->id,
                 'amount' => $amountMad,
-                'entry_type' => 'creative',
                 'description' => $request->product->name.' · '.$request->label(),
             ]);
 

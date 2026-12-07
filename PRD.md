@@ -33,7 +33,8 @@ agents.
 not a tenant role, and not the Manager above:
 
 - Created only by the super admin, who gives him his businesses and his
-  pay in the same form. One account manager can hold many businesses; a
+  pay in the same form (the Team page's agent form: photo, identity, pay
+  mode cards, then his businesses). One account manager can hold many businesses; a
   business has at most one.
 - He works in one business at a time as its admin. The business he has
   open is `users.active_business_id`; his `business_id` column stays
@@ -57,6 +58,91 @@ not a tenant role, and not the Manager above:
   business moved to another manager leaves the first what he earned.
   Nothing of it appears in a business's Commissions or Finance pages. The
   super admin marks what is owed as paid and records salaries paid.
+
+**Fulfilment manager** (role `fulfilment_manager`, web only) is platform
+staff like the account manager, for the warehouse side:
+
+- Created only by the super admin (Super admin > Team > Fulfilment
+  managers), with his businesses and pay in the account manager's form.
+  A business has at most one fulfilment manager, besides its account
+  manager (`businesses.fulfilment_manager_id`).
+- Same switcher and `active_business_id` model. With no business open he
+  is on his own space: a dashboard across his businesses (parcels by
+  business and courier, his fulfilment agents with their parcels and
+  commissions, what he is owed) and his pay page.
+- Inside a business he has the fulfilment agent's screens (scan
+  workspace, parcels, products, stock) and the Members page limited to
+  fulfilment agents: he adds, edits and removes them there. He is not
+  the business admin: no orders, customers, settings, finance or messages.
+  "Add fulfilment agent" on his dashboard asks which business, opens it
+  and goes to the new-agent form.
+- Pay works like the account manager's: salary and/or a commission per
+  delivered order of each business, in the same ledger
+  (`account_manager_ledger_entries`). A delivered order pays the
+  account manager and the fulfilment manager each their own rate.
+- Product research: the super admin gives him products to find, to
+  test or to make a sample (see Product research in section 3).
+
+**Super admin** (role `super_admin`, web only) runs the platform from
+`/super-admin`, and can also work inside any business:
+
+- The same business switcher as the account manager, listing every
+  business. Opening one (`users.active_business_id`) puts him in the
+  tenant app as its admin: orders, team, stores, finance (cash tracking,
+  settlements), commissions, and Reviews, which the
+  business admin does not have. Like the account manager, his `business_id` column stays empty and reading
+  `$user->business_id` returns the open business.
+- Coming back to any `/super-admin` page closes the open business
+  (`CloseBusinessOnPlatformPages`): the panel reads across businesses.
+- The business admin never sees him in the Team page and cannot edit or
+  delete him. A change he makes on an order shows his name with
+  "(Super admin)" in its history.
+- **Cash tracking** (`/super-admin/cash-tracking`): every business's
+  courier accounts in one table, each row naming its business, with the
+  same figures as a business's own Cash tracking page (shipped, delivered,
+  returned, collected, delivery cost, still owed, last settlement). A
+  business filter narrows it to one.
+- **Profit calculator** (`/super-admin/profit-calculator`): the per-unit
+  profit calculator lives in the super admin panel only; business admins
+  no longer have it.
+- **Accesses**: per business, the super admin stores its logins (delivery
+  company accounts, stores, bank accounts, emails, social media, other):
+  name, website, login, password and notes; login, password and notes are
+  encrypted (`business_accesses`). The account manager of the business
+  reads them (`/manager/businesses/{id}/accesses`), never edits them. The
+  business's own people never see them.
+- **Creatives** run on the platform, not in a business
+  (`/super-admin/creatives`): the super admin creates the products
+  (testing, active, inactive) and their links, requests content, reviews
+  it (edits, validate) and pays it. Products and requests belong to no
+  business, and no business admin sees the module. These Creatives
+  products are their own list (`creative_products`), with no link to a
+  business's Products (from its stores or added by hand), which stay the
+  business's own; the super admin browses and manages those inside a
+  business he opens.
+
+**Creatives editor** (role `creatives_editor`, web only) makes the videos
+and statics of the Creatives products. He is platform staff of the super
+admin, not of a business:
+
+- He belongs to no business (`business_id` always empty) and never enters
+  the tenant app. He signs in to his own Creatives screen (`/creatives`):
+  his requests, a daily push on his active products, and his pay.
+- Only the super admin adds, edits and disables editors
+  (`/super-admin/creative-editors`, the same form a Team page has: photo,
+  identity, status, password); the Team page of a business does not show
+  or create them.
+- The platform pays him per validated request, written to its own ledger
+  (`creative_commissions`, `paid_at` when paid). Nothing of it appears in
+  a business's Commissions, invoices or Finance pages.
+- Pay works like a business's agents: on **Creative commissions**
+  (`/super-admin/creative-commissions`, same screen as Commissions) the
+  super admin invoices lines (one `creative_invoices` row per editor,
+  `CRV-` number, issued) and marks the invoice paid, which pays its lines.
+  A single uninvoiced line can also be paid from the Creatives page: it
+  gets its own invoice, paid at once. A line already on an invoice is paid
+  with that invoice. The editor reads his own lines and invoices (PDF
+  included) at `/creatives/commissions`.
 
 On mobile, **Owner and Manager share the same navigator** ("Admin"),
 differentiated internally by permission checks, not separate app builds.
@@ -93,7 +179,9 @@ into detailed use cases in section 6.
     - Optional details: customer name and city, source (WhatsApp by
       default), a short transcript, an internal note, and whether the
       customer agreed to be used in ads.
-    - Confirmation agents and admins add and delete (`manage-reviews`).
+    - Confirmation agents, the account manager and the super admin
+      (inside the business) add and delete (`manage-reviews`). The
+      business admin does not see the section.
       No approval step, no commission. Deleting removes the files too.
     - Adding from the Reviews page asks for the store first, then lists
       that store's products (plus the products added by hand, which
@@ -108,24 +196,29 @@ into detailed use cases in section 6.
       review details popup (zoom, players, edit details, delete).
 15. **Messages** — conversations between two people. Never a group.
     The rules live in `TeamChat`.
-    - Who talks to whom: the admin with everyone in his team; team
-      members (confirmation, fulfilment, delivery) with each other; the
-      account manager with everyone in the team of a business he looks
-      after (admins, confirmation, fulfilment, delivery); the super
-      admin with every account manager and the admin of every business.
-      With the team (not the admins) the account manager writes first
-      and they answer: he is not in their "New conversation" list
-      (`TeamChat::canStart`). The teams cannot reach the super admin.
-      Creatives editors have no messages (`use-messages`).
+    - The business admin has no Messages: no menu entry, no page
+      (`use-messages`), and nobody can write to him.
+    - Who talks to whom: team members (confirmation, fulfilment) with
+      each other; the account manager with everyone in the team of a
+      business he looks after; the super admin with every account
+      manager. The account manager writes first and the team answers:
+      he is not in their "New conversation" list (`TeamChat::canStart`).
+      The teams cannot reach the super admin. Creatives editors have no
+      messages.
     - Where a conversation lives: in the business of whichever of the
       two is a business's own person (`conversations.business_id`). The
       super admin and an account manager are both platform staff: their
       conversation belongs to no business (the column is empty).
-    - Who reads: the two people, plus the admin and the account manager
-      working in the business, who read every conversation between the
-      business's own people without taking part (the "Team" tab, read
-      only). A conversation with the account manager or the super admin
-      is read by its two people alone.
+    - Who reads: the two people, plus the account manager working in
+      the business, who reads every conversation between the business's
+      own people without taking part (the "Team" tab, read only). A conversation with the account manager or the super admin
+      is read by its two people alone, except that the super admin, with
+      a business open, reads every conversation of that business (the
+      account manager's included) in the Team tab, read only. On his
+      own page (`/super-admin/messages`) the same tab is "Everyone":
+      every conversation of the platform, every business, each named
+      with its two people and their business, read only (he cannot
+      answer or delete in them).
     - Three pages, one board. Inside a business (`/messages`): the
       conversations of that business. The account manager's own menu
       (`/manager/messages`): his conversations of every business he
@@ -138,8 +231,8 @@ into detailed use cases in section 6.
     - A message is text (4,000 characters), one photo (JPG, PNG or WebP,
       5 MB, shrunk to 1,600 px), an order, or a mix, and may answer an
       earlier message.
-    - Orders travel only between the account manager, admins and
-      confirmation agents, never to delivery or fulfilment, never to
+    - Orders travel only between the account manager and confirmation
+      agents, never to fulfilment, never to
       the super admin, and only inside their own business: in the wide
       view an order card shows but is not sent or opened. A
       confirmation agent sends and opens only the orders assigned to
@@ -147,8 +240,13 @@ into detailed use cases in section 6.
       customer's name.
     - Editing: the sender, for 5 minutes. The first text is kept in
       `messages.original_body` and the message shows "edited".
-    - Deleting: the sender; the admin or the account manager in a
-      conversation he takes part in; the super admin in his. Nobody
+    - Reactions: each of the two people can react to a message with one
+      emoji from a fixed set (`Message::REACTIONS`); the same emoji takes
+      it back, another replaces it. Readers who do not take part cannot
+      react. A deleted message loses its reactions. The composer has an
+      emoji picker (recently used first).
+    - Deleting: the sender; the account manager in a conversation he
+      takes part in; the super admin in his. Nobody
       else deletes what the super admin wrote. The row stays as "This
       message was deleted"; its photo is removed from the disk.
     - Kept 15 days: `messages:prune` runs daily and removes older
@@ -162,6 +260,48 @@ into detailed use cases in section 6.
       served only through `MessageController::image`, to people who can
       read the conversation. Message text is not encrypted, so it can
       be searched.
+
+- **Product research** (platform-wide, no business, like Creatives).
+  The super admin gives a fulfilment manager a card: a product to find,
+  for a **test** or for a **sample** (échantillon).
+    - A card has a product name, a description, up to 10 images, links,
+      a checklist, notes, a due date and one fulfilment manager. Only the
+      super admin writes, edits or deletes it
+      (`/super-admin/research`, gate `manage-research`).
+    - The form shows the card as it will look on the board, beside it.
+      The first photo is the cover ("Make cover" puts another first;
+      `image_order`). Photos are checked before upload (type, 8 MB, 10
+      max); links get `https://` added and duplicates are refused; a
+      pasted list becomes one checklist step per line. Closing with
+      changes asks first.
+    - The fulfilment manager sees only his own cards
+      (`/fulfilment-manager/research`). Both sides tick the checklist
+      (who and when is kept), change the status and comment (text and
+      up to 4 photos of 8 MB). Ticking the first step moves a card from
+      To do to In progress.
+    - Status: to do, in progress, found (`done`), not found. The card
+      page shows the next move: Start research, Mark as found, Not
+      found, Reopen.
+        - **Mark as found** may say what was found, all optional: price
+          per unit (MAD), supplier (link or name), delivery days, a note.
+          It can tick every step left.
+        - **Not found** needs a reason (no supplier, price too high, bad
+          quality, out of stock, other) and may add details.
+        - Found and not found stamp `completed_at`. Reopening clears it
+          and forgets the outcome. Nothing else happens when a card is
+          found: no product is created, and no money is counted.
+    - Each move is a line in the card's timeline (`research_task_events`:
+      created, status, found, not_found, reopened), shown between the
+      comments by day.
+    - A comment is changed only by its author (marked "edited"). Its
+      author or the super admin removes it, with its photos.
+    - The menu shows how many cards changed since one last opened them
+      (a change clears the other side's `admin_seen_at` / `assignee_seen_at`). The
+      pages refresh on their own every 20 to 30 seconds.
+    - Images live on the private disk under a random name and are
+      served only through `ResearchController::file`, to the super admin
+      and the card's fulfilment manager. All writes go through
+      `ResearchService`.
 
 ## 4. Non-functional requirements
 
@@ -204,6 +344,12 @@ into detailed use cases in section 6.
   queued listeners and the nightly rebuild still run, unused, until the
   new numbers are trusted; then they are removed. Passages below that say
   "pre-computed summary" describe that old source.)*
+- **Platform finance:** the super admin dashboard (and the account
+  manager's, for his businesses) has the same Finance card as a business
+  admin: income, cash to receive, last settlement, parcel pipeline, summed
+  over the selected businesses (`PlatformFinance`). Its "Delivered by"
+  filter lists every courier account as "Courier — Business"; "All" is
+  the default.
 - **Courier costs:** what a parcel costs comes from the courier's API when
   it quotes a price. For couriers that quote none (Coliix, Ameex), and for
   a business with its own negotiated deal, `CourierTariffService` works it

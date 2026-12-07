@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests\SuperAdmin;
 
+use App\Concerns\AvatarValidationRules;
 use App\Enums\CommissionPaymentMode;
 use App\Enums\SalaryPeriod;
+use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\Business;
 use App\Models\User;
 use App\Rules\UniqueUserPhone;
+use App\Services\Operations\AccountManagers\AccountManagerService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -21,9 +24,21 @@ use Illuminate\Validation\Validator;
  */
 class SaveAccountManagerRequest extends FormRequest
 {
+    use AvatarValidationRules;
+
     public function authorize(): bool
     {
         return $this->user()->can('manage-platform');
+    }
+
+    /**
+     * A plain form posts no `businesses` key when every row was removed.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (! $this->has('businesses')) {
+            $this->merge(['businesses' => []]);
+        }
     }
 
     /**
@@ -44,7 +59,8 @@ class SaveAccountManagerRequest extends FormRequest
             'phone' => ['nullable', 'string', 'max:30', new UniqueUserPhone($manager?->id)],
             // Required when creating; left empty on an edit to keep the current one.
             'password' => [$manager === null ? 'required' : 'nullable', 'string', Password::default(), 'confirmed'],
-            'status' => ['sometimes', Rule::in([UserStatus::ACTIVE->value, UserStatus::DISABLED->value])],
+            'status' => ['sometimes', Rule::enum(UserStatus::class)],
+            ...$this->avatarRules(),
 
             'payment_mode' => ['required', Rule::enum(CommissionPaymentMode::class)],
             'salary_amount' => ['required_if:payment_mode,salary,salary_and_commission', 'nullable', 'numeric', 'min:0', 'max:99999999'],
@@ -69,16 +85,29 @@ class SaveAccountManagerRequest extends FormRequest
                 $manager = $this->route('accountManager');
                 $ids = collect($this->input('businesses', []))->pluck('business_id')->filter()->all();
 
+                $role = $this->staffRole();
+                [$holder] = $role->portfolioColumns() ?? ['account_manager_id'];
+
                 $taken = Business::whereIn('id', $ids)
-                    ->whereNotNull('account_manager_id')
-                    ->when($manager !== null, fn ($query) => $query->where('account_manager_id', '!=', $manager->id))
+                    ->whereNotNull($holder)
+                    ->when($manager !== null, fn ($query) => $query->where($holder, '!=', $manager->id))
                     ->pluck('name');
 
                 foreach ($taken as $name) {
-                    $validator->errors()->add('businesses', __(':business already has an account manager.', ['business' => $name]));
+                    $validator->errors()->add('businesses', AccountManagerService::takenMessage($role, $name));
                 }
             },
         ];
+    }
+
+    /**
+     * Which kind of manager the form is for, from the route it came by.
+     */
+    public function staffRole(): UserRole
+    {
+        return $this->routeIs('super-admin.fulfilment-managers.*')
+            ? UserRole::FULFILMENT_MANAGER
+            : UserRole::ACCOUNT_MANAGER;
     }
 
     /**

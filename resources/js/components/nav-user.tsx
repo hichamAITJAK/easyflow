@@ -23,9 +23,9 @@ const ROLE_LABELS: Record<string, string> = {
     admin: 'Admin',
     confirmation_agent: 'Confirmation agent',
     fulfilment_agent: 'Fulfilment agent',
-    delivery_guy: 'Delivery guy',
     creatives_editor: 'Creatives editor',
     account_manager: 'Account manager',
+    fulfilment_manager: 'Fulfilment manager',
 };
 
 export function NavUser() {

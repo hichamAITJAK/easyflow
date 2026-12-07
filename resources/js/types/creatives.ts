@@ -65,6 +65,8 @@ export type CommissionRow = {
     validated_at: string;
     amount: number;
     paid: boolean;
+    paid_at: string | null;
+    /** Set once the line is on an invoice; it is then paid with it. */
     invoice_number: string | null;
 };
 

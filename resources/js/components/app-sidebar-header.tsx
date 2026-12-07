@@ -19,7 +19,9 @@ export function AppSidebarHeader({
     return (
         <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4">
             <SidebarTrigger className="size-7" />
-            <Breadcrumbs breadcrumbs={breadcrumbs} />
+            <div className="hidden min-w-0 sm:block">
+                <Breadcrumbs breadcrumbs={breadcrumbs} />
+            </div>
 
             {/* A creatives editor works a single module; the chip says so
                 where the admin would see the full breadcrumb trail. */}
@@ -31,7 +33,7 @@ export function AppSidebarHeader({
             )}
 
             <div className="ml-auto flex items-center gap-1">
-                {/* Account managers only: which business this is, and the
+                {/* Platform staff only: which business this is, and the
                     way to another. */}
                 <BusinessSwitcher />
                 <LanguageDropdown />

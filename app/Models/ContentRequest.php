@@ -3,9 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ContentRequestStatus;
-use App\Models\Scopes\BusinessScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,7 +15,6 @@ use Illuminate\Support\Carbon;
  * each with its own copy of the items, that live and die independently.
  *
  * @property int $id
- * @property int $business_id
  * @property int $creative_product_id
  * @property int|null $editor_id
  * @property string $origin
@@ -33,8 +30,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
-#[Fillable(['business_id', 'creative_product_id', 'editor_id', 'origin', 'status', 'rev', 'admin_note', 'drive_url', 'editor_note', 'direction_points', 'returned_at', 'edits_requested_at', 'validated_at'])]
-#[ScopedBy([BusinessScope::class])]
+#[Fillable(['creative_product_id', 'editor_id', 'origin', 'status', 'rev', 'admin_note', 'drive_url', 'editor_note', 'direction_points', 'returned_at', 'edits_requested_at', 'validated_at'])]
 class ContentRequest extends Model
 {
     protected function casts(): array
@@ -66,10 +62,14 @@ class ContentRequest extends Model
         return $this->hasMany(ContentRequestItem::class)->orderBy('id');
     }
 
-    /** The pay row written at validation. @return HasOne<CommissionLedgerEntry, $this> */
+    /**
+     * The pay row written at validation.
+     *
+     * @return HasOne<CreativeCommission, $this>
+     */
     public function commission(): HasOne
     {
-        return $this->hasOne(CommissionLedgerEntry::class);
+        return $this->hasOne(CreativeCommission::class);
     }
 
     /** "Videos ×4 + Statics ×3", from the loaded items. */

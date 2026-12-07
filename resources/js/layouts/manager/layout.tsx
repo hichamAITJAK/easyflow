@@ -1,10 +1,12 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import {
     Briefcase,
     Building2,
     LayoutDashboard,
     MessagesSquare,
+    PackageSearch,
     Wallet,
+    Warehouse,
 } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
@@ -25,8 +27,13 @@ import {
 } from '@/components/ui/sidebar';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
+import {
+    commissions as fulfilmentCommissions,
+    dashboard as fulfilmentDashboard,
+} from '@/routes/fulfilment-manager';
+import { index as fulfilmentResearch } from '@/routes/fulfilment-manager/research';
 import { commissions, dashboard, home, messages } from '@/routes/manager';
-import type { NavItem } from '@/types';
+import type { NavItem, PageProps } from '@/types';
 
 const navItems: NavItem[] = [
     {
@@ -52,6 +59,26 @@ const navItems: NavItem[] = [
     },
 ];
 
+/** The fulfilment manager's own space: no messages, no business pages. */
+const fulfilmentNavItems: NavItem[] = [
+    {
+        title: 'Dashboard',
+        href: fulfilmentDashboard(),
+        icon: LayoutDashboard,
+    },
+    {
+        title: 'Product research',
+        href: fulfilmentResearch(),
+        icon: PackageSearch,
+        badge: 'research',
+    },
+    {
+        title: 'My commissions',
+        href: fulfilmentCommissions(),
+        icon: Wallet,
+    },
+];
+
 /**
  * The account manager's own shell: his businesses, the dashboard across
  * them and his pay. Shaped like the super admin's, since it is the same
@@ -69,6 +96,11 @@ export default function ManagerLayout({
     flush?: boolean;
 }>) {
     const { t } = useTranslation();
+    const { auth } = usePage<PageProps>().props;
+    // A fulfilment manager wears the same shell, with his own links.
+    const fulfilment = auth.user?.role === 'fulfilment_manager';
+    const items = fulfilment ? fulfilmentNavItems : navItems;
+    const homeHref = fulfilment ? fulfilmentDashboard() : home();
 
     return (
         <AppShell variant="sidebar" className="font-sora text-sm font-medium">
@@ -78,7 +110,7 @@ export default function ManagerLayout({
             >
                 <SidebarHeader className="flex h-16 shrink-0 items-center justify-center p-0">
                     <Link
-                        href={home()}
+                        href={homeHref}
                         prefetch
                         className="flex items-center justify-center rounded-lg"
                     >
@@ -87,7 +119,7 @@ export default function ManagerLayout({
                 </SidebarHeader>
 
                 <SidebarContent className="pb-4">
-                    <NavMain items={navItems} />
+                    <NavMain items={items} />
                 </SidebarContent>
 
                 <SidebarFooter className="border-t border-border p-2.5">
@@ -101,10 +133,16 @@ export default function ManagerLayout({
 
                     <Badge
                         variant="outline"
-                        className="gap-1.5 border-primary/30 bg-primary/10 font-medium text-primary"
+                        className="hidden gap-1.5 border-primary/30 bg-primary/10 font-medium text-primary sm:inline-flex"
                     >
-                        <Briefcase className="size-3" />
-                        {t('Account manager')}
+                        {fulfilment ? (
+                            <Warehouse className="size-3" />
+                        ) : (
+                            <Briefcase className="size-3" />
+                        )}
+                        {fulfilment
+                            ? t('Fulfilment manager')
+                            : t('Account manager')}
                     </Badge>
 
                     <div className="ml-auto flex items-center gap-1">

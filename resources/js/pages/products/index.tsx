@@ -85,7 +85,10 @@ export default function ProductsIndex({
 
     const { auth } = usePage<PageProps>().props;
     const canManage = ADMIN_ROLES.includes(auth.user.role);
-    const canEditStock = canManage || auth.user.role === 'fulfilment_agent';
+    const canEditStock =
+        canManage ||
+        auth.user.role === 'fulfilment_agent' ||
+        auth.user.role === 'fulfilment_manager';
     const [stockOpen, setStockOpen] = useState(false);
     const [stockProduct, setStockProduct] = useState<Product | null>(null);
     const [loading, setLoading] = useState(false);

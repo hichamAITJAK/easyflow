@@ -31,6 +31,8 @@ export type MessagesBoardProps = {
     /** The admin and the account manager also read their team's conversations. */
     canOversee: boolean;
     limits: ChatLimits;
+    /** The emojis a message can be reacted with. */
+    reactions: string[];
     openWith: number | null;
     now: string;
 };
@@ -51,6 +53,7 @@ export function MessagesBoard({
     contacts,
     canOversee,
     limits,
+    reactions,
     openWith,
     now,
 }: MessagesBoardProps) {
@@ -198,6 +201,7 @@ export function MessagesBoard({
                             me={me}
                             scope={chat.scope}
                             canOversee={canOversee}
+                            wide={wide}
                             loading={chat.listLoading}
                             activeKey={thread?.key ?? null}
                             onScope={chat.setScope}
@@ -219,6 +223,7 @@ export function MessagesBoard({
                                 pending={chat.pending}
                                 me={me}
                                 limits={limits}
+                                reactionChoices={reactions}
                                 onBack={chat.close}
                                 onReload={chat.reload}
                                 onLoadOlder={chat.loadOlder}
@@ -227,7 +232,8 @@ export function MessagesBoard({
                                 onDiscard={chat.discard}
                                 onEdit={chat.edit}
                                 onRemove={chat.remove}
-                                canEdit={chat.canEdit}
+                                onReact={chat.react}
+                                editTimeLeft={chat.editTimeLeft}
                             />
                         ) : (
                             <Empty className="m-auto">

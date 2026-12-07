@@ -60,7 +60,9 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
     // instead of being dropped into a tenant workspace they don't belong to.
     // An account manager's settings are his own, not a business's: they
     // open in his shell whether or not he has a business open.
-    const isManager = auth.user?.role === 'account_manager';
+    const isManager =
+        auth.user?.role === 'account_manager' ||
+        auth.user?.role === 'fulfilment_manager';
     const ownShell = isSuperAdmin || isManager;
     const Shell = isSuperAdmin
         ? SuperAdminLayout

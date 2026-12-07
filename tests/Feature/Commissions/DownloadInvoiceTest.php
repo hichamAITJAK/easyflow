@@ -76,9 +76,10 @@ test('a confirmation agent cannot download an invoice', function () {
         ->assertForbidden();
 });
 
-test('an agent or editor downloads their own invoice', function () {
+test('an agent downloads their own invoice', function () {
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
-    $editor = makeBusinessUser(['role' => UserRole::CREATIVES_EDITOR, 'business_id' => $admin->business_id]);
+    // Creatives editors are paid by the platform, not through invoices.
+    $editor = makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT, 'business_id' => $admin->business_id]);
     $invoice = makeInvoiceWithEntries($admin->business_id, $editor->id);
 
     $this->actingAs($editor)

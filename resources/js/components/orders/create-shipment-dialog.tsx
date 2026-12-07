@@ -6,7 +6,6 @@ import {
     Loader2,
     MapPin,
     Truck,
-    User,
     X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -41,16 +40,8 @@ import orderDeliveryAccounts from '@/routes/orders/delivery-accounts';
 import type { Order, OrderItem } from '@/types';
 import type { DeliveryAccount } from '@/types/delivery';
 
-export type DeliveryGuyOption = {
-    id: number;
-    name: string;
-    delivery_city: string | null;
-};
-
 type City = { id: number; name: string };
 
-/** The "Send with" entry for the business's own delivery guys. */
-const OWN_DELIVERY = 'own';
 /** Remembers the last way a parcel was sent, on this browser. */
 const LAST_USED_KEY = 'ef_last_delivery';
 /** Rows drawn in the city list: the full list can hold 1,500. */
@@ -96,7 +87,7 @@ function csrfToken(): string {
 
 /**
  * Sends a confirmed order to delivery: a courier account and one of its
- * cities, or one of the business's own delivery guys.
+ * cities.
  *
  * The parcel is sent as a plain request, not an Inertia visit, so a
  * courier's refusal lands in this window with everything the user typed
@@ -107,14 +98,11 @@ export function CreateShipmentDialog({
     onOpenChange,
     order,
     deliveryAccounts,
-    deliveryGuys,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     order: Order | null;
     deliveryAccounts: DeliveryAccount[];
-    /** Own delivery: the business's delivery guys, each with his city. */
-    deliveryGuys: DeliveryGuyOption[];
 }) {
     const { t } = useTranslation();
     const [busy, setBusy] = useState(false);
@@ -123,7 +111,7 @@ export function CreateShipmentDialog({
         return null;
     }
 
-    const canDeliver = deliveryAccounts.length + deliveryGuys.length > 0;
+    const canDeliver = deliveryAccounts.length > 0;
 
     return (
         <Dialog
@@ -178,7 +166,6 @@ export function CreateShipmentDialog({
                         key={order.id}
                         order={order}
                         deliveryAccounts={deliveryAccounts}
-                        deliveryGuys={deliveryGuys}
                         onBusyChange={setBusy}
                         onClose={() => onOpenChange(false)}
                     />
@@ -192,7 +179,7 @@ export function CreateShipmentDialog({
                         </h3>
                         <p className="max-w-[340px] text-sm text-muted-foreground">
                             {t(
-                                'Connect a delivery courier, or add a delivery guy in Team, before you can create shipments.',
+                                'Connect a delivery courier before you can create shipments.',
                             )}
                         </p>
                         <Button asChild className="mt-2.5 h-11 px-5">
@@ -210,13 +197,11 @@ export function CreateShipmentDialog({
 function ShipmentForm({
     order,
     deliveryAccounts,
-    deliveryGuys,
     onBusyChange,
     onClose,
 }: {
     order: Order;
     deliveryAccounts: DeliveryAccount[];
-    deliveryGuys: DeliveryGuyOption[];
     onBusyChange: (busy: boolean) => void;
     onClose: () => void;
 }) {
@@ -246,23 +231,16 @@ function ShipmentForm({
             return lastUsed;
         }
 
-        if (lastUsed === OWN_DELIVERY && deliveryGuys.length > 0) {
-            return OWN_DELIVERY;
-        }
-
         const preferred =
             deliveryAccounts.find((account) => account.is_default) ??
             deliveryAccounts[0];
 
-        return preferred ? String(preferred.id) : OWN_DELIVERY;
+        return preferred ? String(preferred.id) : '';
     });
     const [pickerOpen, setPickerOpen] = useState(false);
 
-    const own = selected === OWN_DELIVERY;
-    const account = own
-        ? null
-        : (deliveryAccounts.find((entry) => String(entry.id) === selected) ??
-          null);
+    const account =
+        deliveryAccounts.find((entry) => String(entry.id) === selected) ?? null;
 
     // --- city (courier) -------------------------------------------------
     const [cityLists, setCityLists] = useState<Record<string, City[]>>({});
@@ -381,20 +359,6 @@ function ShipmentForm({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [priceKey]);
 
-    // --- delivery guy (own delivery) --------------------------------------
-    const [guyId, setGuyId] = useState<number | null>(
-        deliveryGuys.length === 1 ? deliveryGuys[0].id : null,
-    );
-    const [guyEditing, setGuyEditing] = useState(false);
-    const [guyQuery, setGuyQuery] = useState('');
-    const guy = deliveryGuys.find((entry) => entry.id === guyId) ?? null;
-    const guyChosen = guy !== null && !guyEditing;
-    const visibleGuys = deliveryGuys.filter((entry) =>
-        `${entry.name} ${entry.delivery_city ?? ''}`
-            .toLowerCase()
-            .includes(guyQuery.trim().toLowerCase()),
-    );
-
     // --- products: the list rows carry none, the full order does ----------
     const [items, setItems] = useState<OrderItem[] | null>(order.items ?? null);
 
@@ -439,25 +403,19 @@ function ShipmentForm({
     );
     const locked = submitting || created !== null;
 
-    const via = own
-        ? (guy?.name ?? t('your delivery guy'))
-        : (account?.courier?.name ?? account?.label ?? '');
+    const via = account?.courier?.name ?? account?.label ?? '';
 
     const phoneOk = phone.replace(/\D/g, '').length >= 9;
     const nameOk = name.trim() !== '';
     const addressOk = address.trim() !== '';
     const amountOk = amount.trim() !== '' && Number(amount) >= 0;
-    const placeOk = own ? guyChosen : cityChosen;
+    const placeOk = cityChosen;
     const ready = nameOk && phoneOk && addressOk && amountOk && placeOk;
 
     let summary = t('Choose how to deliver');
     let summaryTone: 'idle' | 'ok' | 'bad' = 'idle';
 
-    if (own) {
-        summary = guyChosen
-            ? `${t('Own delivery')} → ${guy.name}`
-            : t('Now choose a delivery guy');
-    } else if (account) {
+    if (account) {
         summary = loadingCities
             ? t('Loading cities…')
             : cityChosen
@@ -497,8 +455,6 @@ function ShipmentForm({
         setCityEditing(false);
         setCityQuery('');
         setCityFailed(null);
-        setGuyEditing(false);
-        setGuyQuery('');
         setFailure(null);
 
         // A list already loaded for this courier: match the city again.
@@ -535,9 +491,8 @@ function ShipmentForm({
                         'X-XSRF-TOKEN': csrfToken(),
                     },
                     body: JSON.stringify({
-                        delivery_account_id: own ? null : account?.id,
-                        delivery_guy_id: own ? guy?.id : null,
-                        city_id: own ? null : city?.id,
+                        delivery_account_id: account?.id,
+                        city_id: city?.id,
                         customer_name: name.trim(),
                         customer_phone: phone.trim(),
                         customer_address: address.trim(),
@@ -671,15 +626,10 @@ function ShipmentForm({
                                 {t('Shipment created')}
                             </p>
                             <p className="mt-0.5 text-[13px] text-foreground/80">
-                                {own
-                                    ? t(
-                                          'The parcel is with :name. The order moved to Submitted to courier.',
-                                          { name: via },
-                                      )
-                                    : t(
-                                          ':courier accepted the parcel. The order moved to Submitted to courier.',
-                                          { courier: via },
-                                      )}
+                                {t(
+                                    ':courier accepted the parcel. The order moved to Submitted to courier.',
+                                    { courier: via },
+                                )}
                             </p>
                             {created.tracking && (
                                 <button
@@ -899,29 +849,19 @@ function ShipmentForm({
                                         <ChoiceBadge
                                             logo={account?.courier?.logo}
                                             label={
-                                                own
-                                                    ? t('Own delivery')
-                                                    : (account?.courier?.name ??
-                                                      '?')
+                                                account?.courier?.name ?? '?'
                                             }
-                                            own={own}
                                         />
                                         <span className="min-w-0 flex-1">
                                             <span className="block truncate font-semibold">
-                                                {own
-                                                    ? t('Own delivery')
-                                                    : (account?.courier?.name ??
-                                                      account?.label ??
-                                                      t(
-                                                          'Choose a courier or Own delivery',
-                                                      ))}
+                                                {account?.courier?.name ??
+                                                    account?.label ??
+                                                    t('Choose a courier')}
                                             </span>
                                             <span className="block truncate text-xs text-muted-foreground">
-                                                {own
-                                                    ? t('Your delivery guys')
-                                                    : account
-                                                      ? `${t('Courier')} · ${account.label}`
-                                                      : ''}
+                                                {account
+                                                    ? `${t('Courier')} · ${account.label}`
+                                                    : ''}
                                             </span>
                                         </span>
                                         {selected === lastUsed && (
@@ -1010,52 +950,6 @@ function ShipmentForm({
                                                             </CommandItem>
                                                         ),
                                                     )}
-                                                </CommandGroup>
-                                            )}
-                                            {deliveryGuys.length > 0 && (
-                                                <CommandGroup
-                                                    heading={t(
-                                                        'Or deliver yourself',
-                                                    )}
-                                                >
-                                                    <CommandItem
-                                                        value={`${t('Own delivery')} own`}
-                                                        className="min-h-[52px] gap-3"
-                                                        onSelect={() =>
-                                                            choose(OWN_DELIVERY)
-                                                        }
-                                                    >
-                                                        <ChoiceBadge
-                                                            small
-                                                            own
-                                                            label={t(
-                                                                'Own delivery',
-                                                            )}
-                                                        />
-                                                        <span className="min-w-0 flex-1">
-                                                            <span className="block font-semibold">
-                                                                {t(
-                                                                    'Own delivery',
-                                                                )}
-                                                            </span>
-                                                            <span className="block text-xs text-muted-foreground">
-                                                                {t(
-                                                                    'Your delivery guys',
-                                                                )}{' '}
-                                                                ·{' '}
-                                                                {
-                                                                    deliveryGuys.length
-                                                                }
-                                                            </span>
-                                                        </span>
-                                                        <Check
-                                                            className={cn(
-                                                                'size-4',
-                                                                !own &&
-                                                                    'opacity-0',
-                                                            )}
-                                                        />
-                                                    </CommandItem>
                                                 </CommandGroup>
                                             )}
                                         </CommandList>
@@ -1209,110 +1103,6 @@ function ShipmentForm({
                                     {fieldErrors.city_id && (
                                         <FieldError>
                                             {fieldErrors.city_id}
-                                        </FieldError>
-                                    )}
-                                </div>
-                            )}
-
-                            {/* delivery guy, for own delivery */}
-                            {own && guyChosen && (
-                                <div className="mt-3.5">
-                                    <FieldLabel>{t('Delivery guy')}</FieldLabel>
-                                    <PickedCard
-                                        icon={<User className="size-[18px]" />}
-                                        title={guy.name}
-                                        meta={
-                                            guy.delivery_city
-                                                ? `${t('Own delivery')} · ${guy.delivery_city}`
-                                                : t('Own delivery')
-                                        }
-                                        onChange={
-                                            deliveryGuys.length > 1
-                                                ? () => {
-                                                      setGuyEditing(true);
-                                                      setGuyQuery('');
-                                                  }
-                                                : undefined
-                                        }
-                                    />
-                                </div>
-                            )}
-
-                            {own && !guyChosen && (
-                                <div className="mt-3.5">
-                                    <FieldLabel htmlFor="ship-guy">
-                                        {t('Delivery guy')}
-                                    </FieldLabel>
-                                    {deliveryGuys.length > 6 && (
-                                        <Input
-                                            id="ship-guy"
-                                            value={guyQuery}
-                                            onChange={(event) =>
-                                                setGuyQuery(event.target.value)
-                                            }
-                                            placeholder={t(
-                                                'Search a delivery guy',
-                                            )}
-                                            autoComplete="off"
-                                            className="mb-2 h-11 rounded-[10px] bg-card"
-                                        />
-                                    )}
-                                    {visibleGuys.length > 0 ? (
-                                        <ul
-                                            role="listbox"
-                                            aria-label={t('Delivery guy')}
-                                            className="max-h-[232px] overflow-y-auto rounded-xl border bg-card"
-                                        >
-                                            {visibleGuys.map((entry) => (
-                                                <li
-                                                    key={entry.id}
-                                                    role="option"
-                                                    aria-selected={
-                                                        entry.id === guyId
-                                                    }
-                                                >
-                                                    <button
-                                                        type="button"
-                                                        className="flex min-h-14 w-full items-center gap-3 border-b px-3.5 text-left last:border-0 hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-                                                        onClick={() => {
-                                                            setGuyId(entry.id);
-                                                            setGuyEditing(
-                                                                false,
-                                                            );
-                                                        }}
-                                                    >
-                                                        <span className="flex size-[30px] flex-none items-center justify-center rounded-full border bg-muted text-xs font-bold">
-                                                            {initials(
-                                                                entry.name,
-                                                            )}
-                                                        </span>
-                                                        <span className="min-w-0 flex-1">
-                                                            <span className="block truncate font-semibold">
-                                                                {entry.name}
-                                                            </span>
-                                                            {entry.delivery_city && (
-                                                                <span className="block truncate text-xs text-muted-foreground">
-                                                                    {
-                                                                        entry.delivery_city
-                                                                    }
-                                                                </span>
-                                                            )}
-                                                        </span>
-                                                    </button>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    ) : (
-                                        <p className="rounded-xl border border-dashed bg-card px-3.5 py-4 text-center text-[13px] text-muted-foreground">
-                                            {t(
-                                                'No delivery guy matches “:query”',
-                                                { query: guyQuery },
-                                            )}
-                                        </p>
-                                    )}
-                                    {fieldErrors.delivery_guy_id && (
-                                        <FieldError>
-                                            {fieldErrors.delivery_guy_id}
                                         </FieldError>
                                     )}
                                 </div>
@@ -1512,16 +1302,14 @@ function Field({
     );
 }
 
-/** The courier's logo, or its initials; a house for own delivery. */
+/** The courier's logo, or its initials. */
 function ChoiceBadge({
     logo,
     label,
-    own = false,
     small = false,
 }: {
     logo?: string | null;
     label: string;
-    own?: boolean;
     small?: boolean;
 }) {
     return (
@@ -1531,7 +1319,7 @@ function ChoiceBadge({
                 small ? 'size-[30px] rounded-lg' : 'size-9',
             )}
         >
-            {!own && logo && (
+            {logo && (
                 <AvatarImage
                     src={logo}
                     alt=""
@@ -1544,7 +1332,7 @@ function ChoiceBadge({
                     small ? 'text-xs' : 'text-sm',
                 )}
             >
-                {own ? '⌂' : initials(label)}
+                {initials(label)}
             </AvatarFallback>
         </Avatar>
     );

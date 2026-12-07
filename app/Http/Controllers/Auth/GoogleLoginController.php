@@ -161,6 +161,12 @@ class GoogleLoginController extends Controller
             return redirect()->route('manager.home');
         }
 
+        if ($user->role === UserRole::FULFILMENT_MANAGER) {
+            $request->session()->forget('url.intended');
+
+            return redirect()->route('fulfilment-manager.dashboard');
+        }
+
         // Likewise a fulfilment agent, whose only web surface is the scan
         // workspace — a stored intended URL would point at a page that
         // logs them straight back out.
@@ -168,12 +174,6 @@ class GoogleLoginController extends Controller
             $request->session()->forget('url.intended');
 
             return redirect()->route('fulfillment.index');
-        }
-
-        if ($user->role === UserRole::DELIVERY_GUY) {
-            $request->session()->forget('url.intended');
-
-            return redirect()->route('delivery.index');
         }
 
         if ($user->role === UserRole::CREATIVES_EDITOR) {

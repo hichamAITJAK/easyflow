@@ -13,16 +13,15 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
-/** Admin-only: a product's identity and lifecycle. */
+/** The super admin's: a product's identity and lifecycle, on the platform. */
 class CreativeProductController extends Controller
 {
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validateBrief($request, withKind: true);
 
-        DB::transaction(function () use ($request, $data) {
+        DB::transaction(function () use ($data) {
             $product = CreativeProduct::create([
-                'business_id' => $request->user()->business_id,
                 'name' => $data['name'],
                 'kind' => $data['kind'],
                 'links' => $data['links'],
@@ -78,8 +77,6 @@ class CreativeProductController extends Controller
     /** @return array<string, mixed> */
     private function validateBrief(Request $request, bool $withKind): array
     {
-        $businessId = $request->user()->business_id;
-
         return $request->validate([
             'name' => ['required', 'string', 'max:120'],
             ...($withKind ? ['kind' => ['required', Rule::in(['single', 'pack'])]] : []),
@@ -90,7 +87,6 @@ class CreativeProductController extends Controller
             'editor_ids.*' => [
                 'integer',
                 Rule::exists(User::class, 'id')
-                    ->where('business_id', $businessId)
                     ->where('role', UserRole::CREATIVES_EDITOR->value),
             ],
         ]);
@@ -99,8 +95,6 @@ class CreativeProductController extends Controller
     /** @param  array<int, int>  $editorIds */
     private function syncEditors(CreativeProduct $product, array $editorIds): void
     {
-        $product->editors()->sync(
-            collect($editorIds)->unique()->mapWithKeys(fn (int $id) => [$id => ['business_id' => $product->business_id]])->all(),
-        );
+        $product->editors()->sync(collect($editorIds)->unique()->values()->all());
     }
 }

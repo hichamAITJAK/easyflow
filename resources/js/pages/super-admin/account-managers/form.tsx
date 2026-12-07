@@ -1,20 +1,32 @@
 import type { Errors } from '@inertiajs/core';
-import { Head, Link, router } from '@inertiajs/react';
+import { Form, Head, Link, router } from '@inertiajs/react';
 import {
     ArrowLeft,
+    Banknote,
     Building2,
+    CircleCheck,
+    IdCard,
     Loader2,
+    PackageCheck,
     Plus,
     Trash2,
-    UserCog,
     Wallet,
 } from 'lucide-react';
 import { useState } from 'react';
+import { AvatarPanel } from '@/components/agent-form/avatar-panel';
+import { ChoiceCard } from '@/components/agent-form/choice-card';
+import { FormActionBar } from '@/components/agent-form/form-action-bar';
+import {
+    FormSection,
+    SectionBadge,
+} from '@/components/agent-form/form-section';
+import { IdentityFields } from '@/components/agent-form/identity-fields';
+import { SalaryFields } from '@/components/agent-form/salary-fields';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import { LedgerTable, ledgerMoney } from '@/components/manager/ledger-table';
 import type { LedgerEntry } from '@/components/manager/ledger-table';
-import PasswordInput from '@/components/password-input';
+import { StatFigure } from '@/components/stat-figure';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -25,9 +37,15 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Field, FieldDescription } from '@/components/ui/field';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import {
+    InputGroup,
+    InputGroupAddon,
+    InputGroupInput,
+} from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -38,32 +56,16 @@ import {
 } from '@/components/ui/select';
 import { useTranslation } from '@/hooks/use-translation';
 import SuperAdminLayout from '@/layouts/super-admin/layout';
-import {
-    index,
-    payout,
-    salary as recordSalary,
-    store,
-    update,
-} from '@/routes/super-admin/account-managers';
+import { cn } from '@/lib/utils';
+import type { CommissionPaymentMode, SalaryPeriod } from '@/types';
+import { MANAGER_WORDS, managerRoutes } from './kind';
+import type { ManagerKind } from './kind';
 import type { AccountManagerSummary } from './index';
 import { PAYMENT_MODE_LABELS } from './index';
 
 type Manager = Omit<AccountManagerSummary, 'owed'> & { phone: string | null };
 
 type BusinessRow = { key: string; business_id: string; commission: string };
-
-type FormState = {
-    name: string;
-    email: string;
-    phone: string;
-    password: string;
-    password_confirmation: string;
-    status: 'active' | 'disabled';
-    payment_mode: 'salary' | 'commission' | 'salary_and_commission';
-    salary_amount: string;
-    salary_period: 'weekly' | 'monthly';
-    businesses: BusinessRow[];
-};
 
 let rowSeed = 0;
 const newRow = (business_id = '', commission = ''): BusinessRow => ({
@@ -73,552 +75,439 @@ const newRow = (business_id = '', commission = ''): BusinessRow => ({
 });
 
 /**
- * Create or edit an account manager: who he is, how he is paid, and the
- * businesses he holds with what he earns on each delivered order. On an
- * existing manager the same page settles what is owed to him.
+ * Create or edit an account manager, in the same form a business's Team
+ * page uses for its agents: who he is, how he is paid, and the businesses
+ * he holds with what he earns on each delivered order. On an existing
+ * manager the page also settles what is owed to him.
  */
 export default function SuperAdminAccountManagerForm({
     manager,
     businesses,
+    avatarOptions = [],
     ledger,
+    kind = 'account',
 }: {
+    kind?: ManagerKind;
     manager: Manager | null;
     /** Businesses nobody holds yet, plus this manager's own. */
     businesses: { id: number; name: string }[];
+    avatarOptions?: string[];
     ledger?: { owed: number; paid: number; entries: LedgerEntry[] };
 }) {
     const { t } = useTranslation();
+    const { index, store, update } = managerRoutes(kind);
+    const words = MANAGER_WORDS[kind];
     const editing = manager !== null;
+    const formProps = editing ? update.form(manager.id) : store.form();
 
-    const [form, setForm] = useState<FormState>(() => ({
-        name: manager?.name ?? '',
-        email: manager?.email ?? '',
-        phone: manager?.phone ?? '',
-        password: '',
-        password_confirmation: '',
-        status: manager?.status === 'disabled' ? 'disabled' : 'active',
-        payment_mode: manager?.payment_mode ?? 'commission',
-        salary_amount: manager?.salary_amount ?? '',
-        salary_period: manager?.salary_period ?? 'monthly',
-        businesses:
-            manager && manager.businesses.length > 0
-                ? manager.businesses.map((business) =>
-                      newRow(
-                          String(business.business_id),
-                          business.commission ?? '',
-                      ),
-                  )
-                : [newRow()],
-    }));
-    const [processing, setProcessing] = useState(false);
-    const [errors, setErrors] = useState<Errors>({});
-
-    const set = (changes: Partial<FormState>) =>
-        setForm((current) => ({ ...current, ...changes }));
+    const [paymentMode, setPaymentMode] = useState<CommissionPaymentMode>(
+        manager?.payment_mode ?? 'commission',
+    );
+    const [salaryAmount, setSalaryAmount] = useState(
+        manager?.salary_amount ?? '',
+    );
+    const [salaryPeriod, setSalaryPeriod] = useState<SalaryPeriod>(
+        manager?.salary_period ?? 'monthly',
+    );
+    const [rows, setRows] = useState<BusinessRow[]>(() =>
+        manager && manager.businesses.length > 0
+            ? manager.businesses.map((business) =>
+                  newRow(
+                      String(business.business_id),
+                      business.commission ?? '',
+                  ),
+              )
+            : [newRow()],
+    );
 
     const setRow = (key: string, changes: Partial<BusinessRow>) =>
-        set({
-            businesses: form.businesses.map((row) =>
+        setRows((current) =>
+            current.map((row) =>
                 row.key === key ? { ...row, ...changes } : row,
             ),
-        });
+        );
 
-    const paysSalary = form.payment_mode !== 'commission';
-    const paysCommission = form.payment_mode !== 'salary';
-    const chosen = new Set(form.businesses.map((row) => row.business_id));
-    const canAddRow = form.businesses.length < businesses.length;
-
-    const submit = (event: React.FormEvent) => {
-        event.preventDefault();
-        setProcessing(true);
-        setErrors({});
-
-        const payload = {
-            name: form.name,
-            email: form.email,
-            phone: form.phone || null,
-            password: form.password || null,
-            password_confirmation: form.password_confirmation || null,
-            ...(editing ? { status: form.status } : {}),
-            payment_mode: form.payment_mode,
-            salary_amount: paysSalary ? form.salary_amount : null,
-            salary_period: paysSalary ? form.salary_period : null,
-            businesses: form.businesses
-                .filter((row) => row.business_id !== '')
-                .map((row) => ({
-                    business_id: Number(row.business_id),
-                    commission:
-                        paysCommission && row.commission !== ''
-                            ? row.commission
-                            : null,
-                })),
-        };
-
-        const options = {
-            preserveScroll: true,
-            onError: (formErrors: Errors) => setErrors(formErrors),
-            onFinish: () => setProcessing(false),
-        };
-
-        if (editing) {
-            router.patch(update(manager.id).url, payload, options);
-        } else {
-            router.post(store().url, payload, options);
-        }
-    };
+    const paysSalary = paymentMode !== 'commission';
+    const paysCommission = paymentMode !== 'salary';
+    const chosen = new Set(rows.map((row) => row.business_id));
+    const canAddRow = rows.length < businesses.length;
+    const backToList = () => router.get(index());
 
     return (
-        <SuperAdminLayout>
-            <Head title={editing ? manager.name : t('Add account manager')} />
+        <SuperAdminLayout fullWidth={editing}>
+            <Head title={editing ? manager.name : t(words.add)} />
 
-            <div className="mx-auto max-w-3xl space-y-6">
-                <Link
-                    href={index()}
-                    className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                >
-                    <ArrowLeft className="size-4" />
-                    {t('Back to account managers')}
-                </Link>
+            <div className="space-y-8">
+                <div className="space-y-4">
+                    <Link
+                        href={index()}
+                        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                        <ArrowLeft className="size-4" />
+                        {t(words.back)}
+                    </Link>
 
-                <Heading
-                    title={editing ? manager.name : t('Add account manager')}
-                    description={t(
-                        'He works in the businesses you give him as their admin. You pay him; they do not see him in their team.',
-                    )}
-                />
+                    <div className="flex flex-col justify-between gap-4 border-b pb-6 sm:flex-row sm:items-center">
+                        <div className="flex items-center gap-3">
+                            <Heading
+                                className="mb-0"
+                                title={
+                                    editing
+                                        ? t('Edit :name', {
+                                              name: manager.name,
+                                          })
+                                        : t(words.add)
+                                }
+                                description={t(words.formDescription)}
+                            />
+                            <Badge
+                                variant="outline"
+                                className="mt-1 self-start"
+                            >
+                                {t(words.one)}
+                            </Badge>
+                        </div>
+                    </div>
+                </div>
 
                 {editing && ledger && (
-                    <PaySection managerId={manager.id} ledger={ledger} />
+                    <PaySection kind={kind} manager={manager} ledger={ledger} />
                 )}
 
-                <form onSubmit={submit} className="space-y-10">
-                    {/* ---------------- who he is ---------------- */}
-                    <section>
-                        <SectionTitle icon={<UserCog className="size-5" />}>
-                            {t('Account')}
-                        </SectionTitle>
-                        <div className="grid gap-6 sm:grid-cols-2">
-                            <Field>
-                                <Label htmlFor="am-name">
-                                    {t('Full name')} <Required />
-                                </Label>
-                                <Input
-                                    id="am-name"
-                                    value={form.name}
-                                    onChange={(event) =>
-                                        set({ name: event.target.value })
-                                    }
-                                    required
-                                    className="h-10"
+                <Form
+                    {...formProps}
+                    options={{ preserveScroll: true }}
+                    className="flex min-h-0 flex-1 flex-col"
+                >
+                    {({ processing, errors }) => (
+                        <>
+                            <input
+                                type="hidden"
+                                name="payment_mode"
+                                value={paymentMode}
+                            />
+                            {paysSalary && (
+                                <input
+                                    type="hidden"
+                                    name="salary_period"
+                                    value={salaryPeriod}
                                 />
-                                <InputError message={errors.name} />
-                            </Field>
-                            <Field>
-                                <Label htmlFor="am-email">
-                                    {t('Email')} <Required />
-                                </Label>
-                                <Input
-                                    id="am-email"
-                                    type="email"
-                                    value={form.email}
-                                    onChange={(event) =>
-                                        set({ email: event.target.value })
-                                    }
-                                    required
-                                    autoComplete="off"
-                                    className="h-10"
-                                />
-                                <InputError message={errors.email} />
-                            </Field>
-                            <Field>
-                                <Label htmlFor="am-phone">{t('Phone')}</Label>
-                                <Input
-                                    id="am-phone"
-                                    inputMode="tel"
-                                    value={form.phone}
-                                    onChange={(event) =>
-                                        set({ phone: event.target.value })
-                                    }
-                                    placeholder="+212 6 00 00 00 00"
-                                    className="h-10"
-                                />
-                                <InputError message={errors.phone} />
-                            </Field>
-                            {editing && (
-                                <Field>
-                                    <Label htmlFor="am-status">
-                                        {t('Access')}
-                                    </Label>
-                                    <Select
-                                        value={form.status}
-                                        onValueChange={(value) =>
-                                            set({
-                                                status: value as FormState['status'],
-                                            })
-                                        }
-                                    >
-                                        <SelectTrigger
-                                            id="am-status"
-                                            className="h-10 w-full"
-                                        >
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="active">
-                                                {t('Can sign in')}
-                                            </SelectItem>
-                                            <SelectItem value="disabled">
-                                                {t('Disabled')}
-                                            </SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                    <InputError message={errors.status} />
-                                </Field>
                             )}
-                            <Field>
-                                <Label htmlFor="am-password">
-                                    {editing
-                                        ? t('New password')
-                                        : t('Password')}{' '}
-                                    {!editing && <Required />}
-                                </Label>
-                                <PasswordInput
-                                    id="am-password"
-                                    value={form.password}
-                                    onChange={(event) =>
-                                        set({ password: event.target.value })
-                                    }
-                                    required={!editing}
-                                    autoComplete="new-password"
-                                />
-                                {editing && (
-                                    <FieldDescription>
-                                        {t(
-                                            'Leave empty to keep his current password.',
-                                        )}
-                                    </FieldDescription>
-                                )}
-                                <InputError message={errors.password} />
-                            </Field>
-                            <Field>
-                                <Label htmlFor="am-password-confirm">
-                                    {t('Confirm password')}{' '}
-                                    {!editing && <Required />}
-                                </Label>
-                                <PasswordInput
-                                    id="am-password-confirm"
-                                    value={form.password_confirmation}
-                                    onChange={(event) =>
-                                        set({
-                                            password_confirmation:
-                                                event.target.value,
-                                        })
-                                    }
-                                    required={!editing || form.password !== ''}
-                                    autoComplete="new-password"
-                                />
-                            </Field>
-                        </div>
-                    </section>
 
-                    {/* ---------------- how he is paid ---------------- */}
-                    <section>
-                        <SectionTitle icon={<Wallet className="size-5" />}>
-                            {t('Pay')}
-                        </SectionTitle>
-                        <div className="grid gap-6 sm:grid-cols-3">
-                            <Field>
-                                <Label htmlFor="am-mode">
-                                    {t('Paid by')} <Required />
-                                </Label>
-                                <Select
-                                    value={form.payment_mode}
-                                    onValueChange={(value) =>
-                                        set({
-                                            payment_mode:
-                                                value as FormState['payment_mode'],
-                                        })
+                            <div className="space-y-6">
+                                <FormSection
+                                    icon={IdCard}
+                                    title={t('General & Profile')}
+                                    description={t(
+                                        'Identity, contact information, and account credentials.',
+                                    )}
+                                >
+                                    <div className="grid gap-6 rounded-md border p-5 md:grid-cols-[16rem_1fr]">
+                                        <AvatarPanel
+                                            avatarUrl={manager?.avatar}
+                                            avatarOptions={avatarOptions}
+                                        />
+                                        <div className="md:border-l md:pl-6">
+                                            <IdentityFields
+                                                user={manager}
+                                                isEditing={editing}
+                                                errors={errors}
+                                            />
+                                        </div>
+                                    </div>
+                                </FormSection>
+
+                                <FormSection
+                                    icon={Wallet}
+                                    title={t('Compensation Structure')}
+                                    description={t(
+                                        'A salary, a commission on each delivered order, or both.',
+                                    )}
+                                    badge={
+                                        <SectionBadge>
+                                            {t(
+                                                PAYMENT_MODE_LABELS[
+                                                    paymentMode
+                                                ],
+                                            )}
+                                        </SectionBadge>
                                     }
                                 >
-                                    <SelectTrigger
-                                        id="am-mode"
-                                        className="h-10 w-full"
-                                    >
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {Object.entries(
-                                            PAYMENT_MODE_LABELS,
-                                        ).map(([value, label]) => (
-                                            <SelectItem
-                                                key={value}
-                                                value={value}
-                                            >
-                                                {t(label)}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                <InputError message={errors.payment_mode} />
-                            </Field>
-                            {paysSalary && (
-                                <>
-                                    <Field>
-                                        <Label htmlFor="am-salary">
-                                            {t('Salary (MAD)')} <Required />
-                                        </Label>
-                                        <Input
-                                            id="am-salary"
-                                            inputMode="decimal"
-                                            value={form.salary_amount}
-                                            onChange={(event) =>
-                                                set({
-                                                    salary_amount:
-                                                        event.target.value.replace(
-                                                            ',',
-                                                            '.',
-                                                        ),
-                                                })
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                                        <ChoiceCard
+                                            selected={paymentMode === 'salary'}
+                                            onSelect={() =>
+                                                setPaymentMode('salary')
                                             }
-                                            required
-                                            className="h-10 tabular-nums"
+                                            title={t('Fixed Salary')}
+                                            description={t(
+                                                'Fixed periodic compensation, whatever his businesses deliver.',
+                                            )}
                                         />
-                                        <InputError
-                                            message={errors.salary_amount}
-                                        />
-                                    </Field>
-                                    <Field>
-                                        <Label htmlFor="am-period">
-                                            {t('Every')} <Required />
-                                        </Label>
-                                        <Select
-                                            value={form.salary_period}
-                                            onValueChange={(value) =>
-                                                set({
-                                                    salary_period:
-                                                        value as FormState['salary_period'],
-                                                })
+                                        <ChoiceCard
+                                            selected={
+                                                paymentMode === 'commission'
                                             }
-                                        >
-                                            <SelectTrigger
-                                                id="am-period"
-                                                className="h-10 w-full"
-                                            >
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="monthly">
-                                                    {t('Month')}
-                                                </SelectItem>
-                                                <SelectItem value="weekly">
-                                                    {t('Week')}
-                                                </SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                        <InputError
-                                            message={errors.salary_period}
+                                            onSelect={() =>
+                                                setPaymentMode('commission')
+                                            }
+                                            title={t('Per-Order Commission')}
+                                            description={t(
+                                                'A fixed amount for every order his businesses deliver, set per business below.',
+                                            )}
                                         />
-                                    </Field>
-                                </>
-                            )}
-                        </div>
-                    </section>
+                                        <ChoiceCard
+                                            selected={
+                                                paymentMode ===
+                                                'salary_and_commission'
+                                            }
+                                            onSelect={() =>
+                                                setPaymentMode(
+                                                    'salary_and_commission',
+                                                )
+                                            }
+                                            title={t('Salary + Commission')}
+                                            description={t(
+                                                'A fixed salary, plus a commission for every order on top of it.',
+                                            )}
+                                        />
+                                    </div>
+                                    <InputError message={errors.payment_mode} />
 
-                    {/* ---------------- his businesses ---------------- */}
-                    <section>
-                        <SectionTitle icon={<Building2 className="size-5" />}>
-                            {t('Businesses')}
-                        </SectionTitle>
-                        <p className="mb-4 text-sm text-muted-foreground">
-                            {paysCommission
-                                ? t(
-                                      'Give him his businesses and what he earns on each of their delivered orders. A business can have one account manager only.',
-                                  )
-                                : t(
-                                      'Give him his businesses. A business can have one account manager only.',
-                                  )}
-                        </p>
+                                    {paysSalary && (
+                                        <div className="border-t pt-4">
+                                            <SalaryFields
+                                                amount={salaryAmount}
+                                                onAmountChange={setSalaryAmount}
+                                                period={salaryPeriod}
+                                                onPeriodChange={setSalaryPeriod}
+                                                errors={errors}
+                                            />
+                                        </div>
+                                    )}
+                                </FormSection>
 
-                        {businesses.length === 0 ? (
-                            <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-                                {t(
-                                    'Every business already has an account manager.',
-                                )}
-                            </p>
-                        ) : (
-                            <div className="space-y-3">
-                                {form.businesses.map((row, position) => (
-                                    <div
-                                        key={row.key}
-                                        className="flex flex-wrap items-end gap-3"
-                                    >
-                                        <Field className="min-w-0 flex-[1_1_220px]">
-                                            <Label
-                                                htmlFor={`${row.key}-business`}
-                                                className={
-                                                    position > 0
-                                                        ? 'sr-only'
-                                                        : undefined
-                                                }
-                                            >
-                                                {t('Business')}
-                                            </Label>
-                                            <Select
-                                                value={row.business_id}
-                                                onValueChange={(value) =>
-                                                    setRow(row.key, {
-                                                        business_id: value,
-                                                    })
-                                                }
-                                            >
-                                                <SelectTrigger
-                                                    id={`${row.key}-business`}
-                                                    className="h-10 w-full"
+                                <FormSection
+                                    icon={Building2}
+                                    title={t('Businesses')}
+                                    description={
+                                        paysCommission
+                                            ? t(words.businessesPaid)
+                                            : t(words.businesses)
+                                    }
+                                    badge={
+                                        <SectionBadge>
+                                            {t(':count businesses', {
+                                                count: rows.filter(
+                                                    (row) =>
+                                                        row.business_id !== '',
+                                                ).length,
+                                            })}
+                                        </SectionBadge>
+                                    }
+                                >
+                                    {businesses.length === 0 ? (
+                                        <p className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                                            {t(words.allTaken)}
+                                        </p>
+                                    ) : (
+                                        <div className="space-y-3">
+                                            {rows.map((row, position) => (
+                                                <div
+                                                    key={row.key}
+                                                    className="flex flex-wrap items-end gap-3"
                                                 >
-                                                    <SelectValue
-                                                        placeholder={t(
-                                                            'Choose a business',
-                                                        )}
-                                                    />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {businesses
-                                                        .filter(
-                                                            (business) =>
-                                                                String(
-                                                                    business.id,
-                                                                ) ===
-                                                                    row.business_id ||
-                                                                !chosen.has(
-                                                                    String(
-                                                                        business.id,
-                                                                    ),
-                                                                ),
-                                                        )
-                                                        .map((business) => (
-                                                            <SelectItem
-                                                                key={
-                                                                    business.id
-                                                                }
-                                                                value={String(
-                                                                    business.id,
+                                                    <div className="grid min-w-0 flex-[1_1_220px] gap-1.5">
+                                                        <Label
+                                                            htmlFor={`${row.key}-business`}
+                                                            className={cn(
+                                                                'text-sm font-semibold',
+                                                                position > 0 &&
+                                                                    'sr-only',
+                                                            )}
+                                                        >
+                                                            {t('Business')}
+                                                        </Label>
+                                                        <Select
+                                                            name={`businesses[${position}][business_id]`}
+                                                            value={
+                                                                row.business_id
+                                                            }
+                                                            onValueChange={(
+                                                                value,
+                                                            ) =>
+                                                                setRow(
+                                                                    row.key,
+                                                                    {
+                                                                        business_id:
+                                                                            value,
+                                                                    },
+                                                                )
+                                                            }
+                                                        >
+                                                            <SelectTrigger
+                                                                id={`${row.key}-business`}
+                                                                className="h-10 w-full"
+                                                            >
+                                                                <SelectValue
+                                                                    placeholder={t(
+                                                                        'Choose a business',
+                                                                    )}
+                                                                />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {businesses
+                                                                    .filter(
+                                                                        (
+                                                                            business,
+                                                                        ) =>
+                                                                            String(
+                                                                                business.id,
+                                                                            ) ===
+                                                                                row.business_id ||
+                                                                            !chosen.has(
+                                                                                String(
+                                                                                    business.id,
+                                                                                ),
+                                                                            ),
+                                                                    )
+                                                                    .map(
+                                                                        (
+                                                                            business,
+                                                                        ) => (
+                                                                            <SelectItem
+                                                                                key={
+                                                                                    business.id
+                                                                                }
+                                                                                value={String(
+                                                                                    business.id,
+                                                                                )}
+                                                                            >
+                                                                                {
+                                                                                    business.name
+                                                                                }
+                                                                            </SelectItem>
+                                                                        ),
+                                                                    )}
+                                                            </SelectContent>
+                                                        </Select>
+                                                        <InputError
+                                                            message={
+                                                                errors[
+                                                                    `businesses.${position}.business_id`
+                                                                ]
+                                                            }
+                                                        />
+                                                    </div>
+                                                    {paysCommission && (
+                                                        <div className="grid w-[200px] flex-none gap-1.5">
+                                                            <Label
+                                                                htmlFor={`${row.key}-commission`}
+                                                                className={cn(
+                                                                    'text-sm font-semibold',
+                                                                    position >
+                                                                        0 &&
+                                                                        'sr-only',
                                                                 )}
                                                             >
-                                                                {business.name}
-                                                            </SelectItem>
-                                                        ))}
-                                                </SelectContent>
-                                            </Select>
-                                            <InputError
-                                                message={
-                                                    errors[
-                                                        `businesses.${position}.business_id`
-                                                    ]
-                                                }
-                                            />
-                                        </Field>
-                                        {paysCommission && (
-                                            <Field className="w-[180px] flex-none">
-                                                <Label
-                                                    htmlFor={`${row.key}-commission`}
-                                                    className={
-                                                        position > 0
-                                                            ? 'sr-only'
-                                                            : undefined
-                                                    }
-                                                >
-                                                    {t(
-                                                        'Per delivered order (MAD)',
+                                                                {t(
+                                                                    'Per delivered order',
+                                                                )}
+                                                            </Label>
+                                                            <InputGroup>
+                                                                <InputGroupInput
+                                                                    id={`${row.key}-commission`}
+                                                                    name={`businesses[${position}][commission]`}
+                                                                    type="number"
+                                                                    step="0.01"
+                                                                    min="0"
+                                                                    value={
+                                                                        row.commission
+                                                                    }
+                                                                    onChange={(
+                                                                        event,
+                                                                    ) =>
+                                                                        setRow(
+                                                                            row.key,
+                                                                            {
+                                                                                commission:
+                                                                                    event
+                                                                                        .target
+                                                                                        .value,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    placeholder="0.00"
+                                                                />
+                                                                <InputGroupAddon align="inline-end">
+                                                                    MAD
+                                                                </InputGroupAddon>
+                                                            </InputGroup>
+                                                            <InputError
+                                                                message={
+                                                                    errors[
+                                                                        `businesses.${position}.commission`
+                                                                    ]
+                                                                }
+                                                            />
+                                                        </div>
                                                     )}
-                                                </Label>
-                                                <Input
-                                                    id={`${row.key}-commission`}
-                                                    inputMode="decimal"
-                                                    value={row.commission}
-                                                    onChange={(event) =>
-                                                        setRow(row.key, {
-                                                            commission:
-                                                                event.target.value.replace(
-                                                                    ',',
-                                                                    '.',
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="size-10 flex-none text-muted-foreground"
+                                                        aria-label={t(
+                                                            'Remove business',
+                                                        )}
+                                                        onClick={() =>
+                                                            setRows((current) =>
+                                                                current.filter(
+                                                                    (other) =>
+                                                                        other.key !==
+                                                                        row.key,
                                                                 ),
-                                                        })
-                                                    }
-                                                    placeholder="0.00"
-                                                    className="h-10 tabular-nums"
-                                                />
-                                                <InputError
-                                                    message={
-                                                        errors[
-                                                            `businesses.${position}.commission`
-                                                        ]
-                                                    }
-                                                />
-                                            </Field>
-                                        )}
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            className="size-10 flex-none text-muted-foreground"
-                                            aria-label={t('Remove business')}
-                                            onClick={() =>
-                                                set({
-                                                    businesses:
-                                                        form.businesses.filter(
-                                                            (other) =>
-                                                                other.key !==
-                                                                row.key,
-                                                        ),
-                                                })
-                                            }
-                                        >
-                                            <Trash2 />
-                                        </Button>
-                                    </div>
-                                ))}
+                                                            )
+                                                        }
+                                                    >
+                                                        <Trash2 />
+                                                    </Button>
+                                                </div>
+                                            ))}
 
-                                <InputError message={errors.businesses} />
+                                            <InputError
+                                                message={errors.businesses}
+                                            />
 
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={!canAddRow}
-                                    onClick={() =>
-                                        set({
-                                            businesses: [
-                                                ...form.businesses,
-                                                newRow(),
-                                            ],
-                                        })
-                                    }
-                                >
-                                    <Plus />
-                                    {t('Add business')}
-                                </Button>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                disabled={!canAddRow}
+                                                onClick={() =>
+                                                    setRows((current) => [
+                                                        ...current,
+                                                        newRow(),
+                                                    ])
+                                                }
+                                            >
+                                                <Plus />
+                                                {t('Add business')}
+                                            </Button>
+                                        </div>
+                                    )}
+                                </FormSection>
                             </div>
-                        )}
-                    </section>
 
-                    <div className="flex items-center justify-end gap-3 border-t pt-6">
-                        <Button type="button" variant="outline" asChild>
-                            <Link href={index()}>{t('Cancel')}</Link>
-                        </Button>
-                        <Button
-                            type="submit"
-                            disabled={processing}
-                            className="gap-2 px-5"
-                        >
-                            {processing && (
-                                <Loader2 className="size-4 animate-spin" />
-                            )}
-                            {editing
-                                ? t('Save changes')
-                                : t('Create account manager')}
-                        </Button>
-                    </div>
-                </form>
+                            <FormActionBar
+                                processing={processing}
+                                isEditing={editing}
+                                createLabel={t(words.create)}
+                                onCancel={backToList}
+                            />
+                        </>
+                    )}
+                </Form>
             </div>
         </SuperAdminLayout>
     );
@@ -626,16 +515,20 @@ export default function SuperAdminAccountManagerForm({
 
 /**
  * What the platform owes this manager, with the two ways to settle it:
- * pay out everything owed, or record a salary paid.
+ * pay out everything owed, or record a salary paid. Then every line behind
+ * it, across the whole page width.
  */
 function PaySection({
-    managerId,
+    kind,
+    manager,
     ledger,
 }: {
-    managerId: number;
+    kind: ManagerKind;
+    manager: Manager;
     ledger: { owed: number; paid: number; entries: LedgerEntry[] };
 }) {
     const { t } = useTranslation();
+    const { payout, salary: recordSalary } = managerRoutes(kind);
     const [confirming, setConfirming] = useState(false);
     const [paying, setPaying] = useState(false);
     const [salaryAmount, setSalaryAmount] = useState('');
@@ -643,10 +536,14 @@ function PaySection({
     const [salaryErrors, setSalaryErrors] = useState<Errors>({});
     const [recording, setRecording] = useState(false);
 
+    const delivered = ledger.entries.filter(
+        (entry) => entry.type === 'commission',
+    ).length;
+
     const payOut = () => {
         setPaying(true);
         router.post(
-            payout(managerId).url,
+            payout(manager.id).url,
             {},
             {
                 preserveScroll: true,
@@ -663,7 +560,7 @@ function PaySection({
         setRecording(true);
         setSalaryErrors({});
         router.post(
-            recordSalary(managerId).url,
+            recordSalary(manager.id).url,
             { amount: salaryAmount, note: salaryNote || null },
             {
                 preserveScroll: true,
@@ -678,87 +575,128 @@ function PaySection({
     };
 
     return (
-        <div className="space-y-4">
-            <section className="space-y-4 rounded-xl border bg-card p-5">
-                <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
-                    <div>
-                        <p className="text-xs text-muted-foreground">
-                            {t('Owed to him')}
-                        </p>
-                        <p className="text-2xl leading-tight font-bold tabular-nums">
-                            {ledgerMoney(ledger.owed)}{' '}
-                            <span className="text-sm font-medium text-muted-foreground">
-                                MAD
-                            </span>
-                        </p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-muted-foreground">
-                            {t('Already paid')}
-                        </p>
-                        <p className="text-2xl leading-tight font-bold text-muted-foreground tabular-nums">
-                            {ledgerMoney(ledger.paid)}{' '}
-                            <span className="text-sm font-medium">MAD</span>
-                        </p>
-                    </div>
-                    <Button
-                        type="button"
-                        className="ml-auto"
-                        disabled={ledger.owed <= 0 || paying}
-                        onClick={() => setConfirming(true)}
-                    >
-                        {t('Mark as paid')}
-                    </Button>
-                </div>
+        <section className="space-y-4">
+            <h2 className="text-lg font-semibold tracking-tight">
+                {t('Commissions')}
+            </h2>
 
-                <form
-                    onSubmit={submitSalary}
-                    className="grid items-end gap-3 border-t pt-4 sm:grid-cols-[160px_minmax(0,1fr)_auto]"
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <StatFigure
+                    label={t('Owed to him')}
+                    caption={t('Not paid yet, all his businesses')}
+                    value={ledgerMoney(ledger.owed)}
+                    unit="MAD"
+                    icon={Wallet}
+                    tone={ledger.owed > 0 ? 'destructive' : undefined}
+                    action={
+                        <Button
+                            type="button"
+                            size="sm"
+                            disabled={ledger.owed <= 0 || paying}
+                            onClick={() => setConfirming(true)}
+                        >
+                            {t('Mark as paid')}
+                        </Button>
+                    }
+                />
+                <StatFigure
+                    label={t('Already paid')}
+                    caption={t('Sent to him so far')}
+                    value={ledgerMoney(ledger.paid)}
+                    unit="MAD"
+                    icon={CircleCheck}
+                    tone={ledger.paid > 0 ? 'success' : undefined}
+                />
+                <StatFigure
+                    label={t('Delivered orders')}
+                    caption={t('That earned him a commission')}
+                    value={String(delivered)}
+                    icon={PackageCheck}
+                />
+                <StatFigure
+                    label={t('Paid by')}
+                    caption={
+                        manager.salary_amount !== null
+                            ? `${ledgerMoney(Number(manager.salary_amount))} MAD · ${t(
+                                  manager.salary_period === 'weekly'
+                                      ? 'per week'
+                                      : 'per month',
+                              )}`
+                            : t(':count businesses', {
+                                  count: manager.businesses.length,
+                              })
+                    }
+                    value={
+                        manager.payment_mode
+                            ? t(PAYMENT_MODE_LABELS[manager.payment_mode])
+                            : '—'
+                    }
+                    mono={false}
+                    icon={Banknote}
+                />
+            </div>
+
+            <form
+                onSubmit={submitSalary}
+                className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4 shadow-xs"
+            >
+                <div className="mr-auto flex min-w-56 items-center gap-3 self-center">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary">
+                        <Banknote className="size-[18px]" />
+                    </span>
+                    <div>
+                        <p className="text-sm font-medium">
+                            {t('Record a salary paid')}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                            {t('It is added to his lines as already paid.')}
+                        </p>
+                    </div>
+                </div>
+                <Field className="w-40">
+                    <Label htmlFor="am-salary-paid">
+                        {t('Salary paid (MAD)')}
+                    </Label>
+                    <Input
+                        id="am-salary-paid"
+                        inputMode="decimal"
+                        value={salaryAmount}
+                        onChange={(event) =>
+                            setSalaryAmount(
+                                event.target.value.replace(',', '.'),
+                            )
+                        }
+                        required
+                        placeholder="0.00"
+                        className="h-9 font-mono tabular-nums"
+                    />
+                </Field>
+                <Field className="w-full sm:w-72">
+                    <Label htmlFor="am-salary-note">{t('Note')}</Label>
+                    <Input
+                        id="am-salary-note"
+                        value={salaryNote}
+                        maxLength={255}
+                        onChange={(event) => setSalaryNote(event.target.value)}
+                        placeholder={t('e.g. December salary')}
+                        className="h-9"
+                    />
+                </Field>
+                <Button
+                    type="submit"
+                    variant="outline"
+                    className="h-9"
+                    disabled={recording}
                 >
-                    <Field>
-                        <Label htmlFor="am-salary-paid">
-                            {t('Salary paid (MAD)')}
-                        </Label>
-                        <Input
-                            id="am-salary-paid"
-                            inputMode="decimal"
-                            value={salaryAmount}
-                            onChange={(event) =>
-                                setSalaryAmount(
-                                    event.target.value.replace(',', '.'),
-                                )
-                            }
-                            required
-                            className="h-10 tabular-nums"
-                        />
-                    </Field>
-                    <Field>
-                        <Label htmlFor="am-salary-note">{t('Note')}</Label>
-                        <Input
-                            id="am-salary-note"
-                            value={salaryNote}
-                            maxLength={255}
-                            onChange={(event) =>
-                                setSalaryNote(event.target.value)
-                            }
-                            placeholder={t('e.g. December salary')}
-                            className="h-10"
-                        />
-                    </Field>
-                    <Button
-                        type="submit"
-                        variant="outline"
-                        className="h-10"
-                        disabled={recording}
-                    >
-                        {recording && <Loader2 className="animate-spin" />}
-                        {t('Record salary')}
-                    </Button>
-                    <div className="sm:col-span-3">
+                    {recording && <Loader2 className="animate-spin" />}
+                    {t('Record salary')}
+                </Button>
+                {salaryErrors.amount && (
+                    <div className="basis-full">
                         <InputError message={salaryErrors.amount} />
                     </div>
-                </form>
-            </section>
+                )}
+            </form>
 
             <LedgerTable entries={ledger.entries} />
 
@@ -791,27 +729,6 @@ function PaySection({
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </div>
+        </section>
     );
-}
-
-function SectionTitle({
-    icon,
-    children,
-}: {
-    icon: React.ReactNode;
-    children: React.ReactNode;
-}) {
-    return (
-        <div className="mb-6 flex items-center gap-2 border-b pb-2 text-muted-foreground">
-            {icon}
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                {children}
-            </h2>
-        </div>
-    );
-}
-
-function Required() {
-    return <span className="text-destructive">*</span>;
 }

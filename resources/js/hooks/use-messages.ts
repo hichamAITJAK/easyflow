@@ -5,6 +5,7 @@ import {
     fetchFeed,
     fetchThread,
     MessagesApiError,
+    reactToMessage,
     sendMessage,
 } from '@/lib/messages-api';
 import { setMessagesUnread } from '@/lib/messages-unread';
@@ -13,6 +14,7 @@ import type {
     ChatMessage,
     ChatOrder,
     ChatPerson,
+    ChatReaction,
     ChatTarget,
     ChatThread,
     PendingMessage,
@@ -166,9 +168,9 @@ export function useMessages(options: {
         });
     }, []);
 
-    const canEdit = useCallback(
-        (message: ChatMessage): boolean =>
-            (editUntil.current.get(message.id) ?? 0) > Date.now(),
+    const editTimeLeft = useCallback(
+        (id: number): number =>
+            Math.max(0, (editUntil.current.get(id) ?? 0) - Date.now()),
         [],
     );
 
@@ -681,7 +683,7 @@ export function useMessages(options: {
         (message: ChatMessage) => {
             noteDeadlines([message]);
             setThread((state) =>
-                state
+                state?.messages.some((entry) => entry.id === message.id)
                     ? { ...state, messages: merge(state.messages, [message]) }
                     : state,
             );
@@ -691,14 +693,36 @@ export function useMessages(options: {
 
     const edit = useCallback(
         (id: number, body: string) =>
-            editMessage(id, body).then(({ message }) => replace(message)),
-        [replace],
+            editMessage(id, body, wide).then(({ message }) => replace(message)),
+        [replace, wide],
     );
 
     const remove = useCallback(
         (id: number) =>
             deleteMessage(id).then(({ message }) => replace(message)),
         [replace],
+    );
+
+    /**
+     * React at once on screen, then keep what the server says; on failure
+     * the message goes back as it was.
+     */
+    const react = useCallback(
+        (message: ChatMessage, emoji: string, you: string) => {
+            replace({
+                ...message,
+                reactions: toggleReaction(message.reactions, emoji, you),
+            });
+
+            return reactToMessage(message.id, emoji, wide)
+                .then(({ message: saved }) => replace(saved))
+                .catch((error: unknown) => {
+                    replace(message);
+
+                    throw error;
+                });
+        },
+        [replace, wide],
     );
 
     return {
@@ -720,6 +744,47 @@ export function useMessages(options: {
         discard,
         edit,
         remove,
-        canEdit,
+        react,
+        editTimeLeft,
     };
+}
+
+/** One reaction per person: the same emoji takes it back, another replaces it. */
+function toggleReaction(
+    reactions: ChatReaction[],
+    emoji: string,
+    you: string,
+): ChatReaction[] {
+    const previous = reactions.find((reaction) => reaction.mine)?.emoji;
+    const without = reactions
+        .map((reaction) =>
+            reaction.mine
+                ? {
+                      ...reaction,
+                      mine: false,
+                      count: reaction.count - 1,
+                      names: reaction.names.filter((name) => name !== you),
+                  }
+                : reaction,
+        )
+        .filter((reaction) => reaction.count > 0);
+
+    if (previous === emoji) {
+        return without;
+    }
+
+    if (without.some((reaction) => reaction.emoji === emoji)) {
+        return without.map((reaction) =>
+            reaction.emoji === emoji
+                ? {
+                      ...reaction,
+                      mine: true,
+                      count: reaction.count + 1,
+                      names: [...reaction.names, you],
+                  }
+                : reaction,
+        );
+    }
+
+    return [...without, { emoji, count: 1, mine: true, names: [you] }];
 }

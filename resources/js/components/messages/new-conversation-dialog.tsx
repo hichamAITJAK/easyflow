@@ -94,15 +94,9 @@ export function NewConversationDialog({
                                             <span className="block truncate font-medium">
                                                 {person.name}
                                             </span>
-                                            {(person.city ??
-                                                person.business) && (
+                                            {person.business && (
                                                 <span className="block truncate text-xs text-muted-foreground">
-                                                    {[
-                                                        person.city,
-                                                        person.business,
-                                                    ]
-                                                        .filter(Boolean)
-                                                        .join(' · ')}
+                                                    {person.business}
                                                 </span>
                                             )}
                                         </span>

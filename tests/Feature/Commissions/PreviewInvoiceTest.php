@@ -104,9 +104,10 @@ test('guests cannot preview an invoice', function () {
         ->assertUnauthorized();
 });
 
-test('an agent or editor previews their own invoice', function () {
+test('an agent previews their own invoice', function () {
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
-    $editor = makeBusinessUser(['role' => UserRole::CREATIVES_EDITOR, 'business_id' => $admin->business_id]);
+    // Creatives editors are paid by the platform, not through invoices.
+    $editor = makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT, 'business_id' => $admin->business_id]);
     $invoice = makePreviewInvoice($admin->business_id, $editor->id);
 
     $this->actingAs($editor)

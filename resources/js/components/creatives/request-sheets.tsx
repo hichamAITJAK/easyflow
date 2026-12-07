@@ -33,7 +33,7 @@ import {
     store as storeRequest,
     update as updateRequest,
     validate as validateRequest,
-} from '@/routes/creatives/requests';
+} from '@/routes/super-admin/creatives/requests';
 import type {
     ContentItem,
     ContentType,

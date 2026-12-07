@@ -2,6 +2,7 @@ import { feed, orders, send, thread } from '@/routes/messages';
 import {
     deleteMethod as deleteItem,
     edit as editItem,
+    react as reactItem,
 } from '@/routes/messages/items';
 import type {
     ChatConversation,
@@ -208,8 +209,21 @@ export function sendMessage(
 export function editMessage(
     id: number,
     body: string,
+    wide: boolean,
 ): Promise<{ message: ChatMessage }> {
-    return call(editItem.url(id), { body: { body } });
+    return call(editItem.url(id, { query: wideQuery(wide) }), {
+        body: { body },
+    });
+}
+
+export function reactToMessage(
+    id: number,
+    emoji: string,
+    wide: boolean,
+): Promise<{ message: ChatMessage }> {
+    return call(reactItem.url(id, { query: wideQuery(wide) }), {
+        body: { emoji },
+    });
 }
 
 export function deleteMessage(id: number): Promise<{ message: ChatMessage }> {

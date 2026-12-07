@@ -5,10 +5,11 @@ export type UserRole =
     | 'admin'
     | 'confirmation_agent'
     | 'fulfilment_agent'
-    | 'delivery_guy'
     | 'creatives_editor'
     /** Platform staff working as the admin of whichever business he has open. */
-    | 'account_manager';
+    | 'account_manager'
+    /** Platform staff running the warehouse of whichever business he has open. */
+    | 'fulfilment_manager';
 
 export type UserStatus = 'active' | 'invited' | 'disabled';
 
@@ -19,8 +20,6 @@ export type User = {
     email: string;
     phone?: string | null;
     role: UserRole;
-    /** Delivery guys only: the one city they deliver in. */
-    delivery_city?: string | null;
     status: UserStatus;
     avatar?: string | null;
     last_login_at?: string | null;
@@ -36,7 +35,15 @@ export type User = {
 
 export type Auth = {
     user: User;
-    /** An account manager's businesses, for the switcher; null for everyone else. */
+    /** Gates the UI reads to hide what the server would refuse. */
+    can?: {
+        manageReviews: boolean;
+    } | null;
+    /**
+     * The businesses platform staff can open, for the switcher: an account
+     * manager's own, every business for the super admin. Null for everyone
+     * else.
+     */
     managedBusinesses?:
         | {
               id: number;

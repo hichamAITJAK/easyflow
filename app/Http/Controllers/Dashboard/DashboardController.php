@@ -13,7 +13,6 @@ use App\Models\CommissionRule;
 use App\Models\CourierSettlement;
 use App\Models\DailyStatsSummary;
 use App\Models\DeliveryAccount;
-use App\Models\DeliveryCashSettlement;
 use App\Models\Order;
 use App\Models\OrderStatusEvent;
 use App\Models\PerformanceTarget;
@@ -39,10 +38,10 @@ class DashboardController extends Controller
     private ?string $source = null;
 
     /**
-     * Who carries the parcels the finance row describes: a courier
-     * account (`acc:<id>`) or a delivery guy (`guy:<id>`), or everyone.
+     * Which courier account (`acc:<id>`) the finance row describes, or
+     * every account.
      *
-     * @var array{kind: 'account'|'guy', id: int}|null
+     * @var array{kind: 'account', id: int}|null
      */
     private ?array $carrier = null;
 
@@ -105,7 +104,7 @@ class DashboardController extends Controller
 
         // Only a source this business can actually have; anything else
         // is ignored rather than producing an empty page.
-        $sources = $this->sourceOptions($businessId);
+        $sources = $this->sourceOptions();
         $requested = $request->string('source')->toString();
         $this->source = collect($sources)->contains('value', $requested) ? $requested : null;
 
@@ -114,8 +113,8 @@ class DashboardController extends Controller
         $this->carrier = null;
 
         if (collect($carriers)->contains('value', $carrierParam)) {
-            [$kind, $id] = explode(':', $carrierParam);
-            $this->carrier = ['kind' => $kind === 'acc' ? 'account' : 'guy', 'id' => (int) $id];
+            [, $id] = explode(':', $carrierParam);
+            $this->carrier = ['kind' => 'account', 'id' => (int) $id];
         }
 
         $period = $request->string('period')->toString() ?: '30d';
@@ -456,10 +455,8 @@ class DashboardController extends Controller
     }
 
     /**
-     * Delivered money per day for one carrier, read live: the stats table
-     * knows courier accounts but not delivery guys, and the finance row
-     * must answer the same way for both. A parcel counts on the day it
-     * was marked delivered.
+     * Delivered money per day for one courier account, read live. A
+     * parcel counts on the day it was marked delivered.
      *
      * @param  list<int>  $storeIds
      * @return Collection<string, array{amount: float, count: int}>
@@ -493,19 +490,17 @@ class DashboardController extends Controller
             return;
         }
 
-        $column = $this->carrier['kind'] === 'account' ? 'delivery_account_id' : 'delivery_guy_id';
-        $query->where("{$table}.{$column}", $this->carrier['id']);
+        $query->where("{$table}.delivery_account_id", $this->carrier['id']);
     }
 
     /**
-     * The finance-row carrier filter: every courier account, then every
-     * delivery guy.
+     * The finance-row carrier filter: every courier account.
      *
-     * @return list<array{value: string, label: string, kind: 'account'|'guy'}>
+     * @return list<array{value: string, label: string, kind: 'account'}>
      */
     private function carrierOptions(?int $businessId): array
     {
-        $accounts = DeliveryAccount::where('business_id', $businessId)
+        return array_values(DeliveryAccount::where('business_id', $businessId)
             ->with('courier:id,name')
             ->orderBy('label')
             ->get(['id', 'courier_id', 'label'])
@@ -513,122 +508,60 @@ class DashboardController extends Controller
                 'value' => 'acc:'.$account->id,
                 'label' => $account->courier?->name ? "{$account->courier->name} — {$account->label}" : $account->label,
                 'kind' => 'account',
-            ]);
-
-        $guys = User::where('business_id', $businessId)
-            ->where('role', UserRole::DELIVERY_GUY)
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (User $guy) => ['value' => 'guy:'.$guy->id, 'label' => $guy->name, 'kind' => 'guy']);
-
-        return $accounts->concat($guys)->values()->all();
+            ])
+            ->all());
     }
 
     /**
      * Cash not yet in hand, net of delivery cost: for every delivered
-     * parcel no closed settlement or hand-over covers yet, the order total
-     * minus what the carrier charges to deliver it. Couriers and delivery
-     * guys use the same rule, so "All" is simply both added together. Also
-     * how the last settlement / hand-over squared. A picked carrier narrows
-     * it to that courier account or that delivery guy.
+     * parcel no closed settlement covers yet, the order total minus what
+     * the courier charges to deliver it. Also how the last settlement
+     * squared. A picked carrier narrows it to that courier account.
      *
      * @return array<string, mixed>
      */
     private function expected(?int $businessId): array
     {
-        $kind = $this->carrier['kind'] ?? null;
-        $withCouriers = $kind !== 'guy';
-        $withGuys = $kind !== 'account';
-
         $toReceive = 0.0;
         $deliveredUnpaid = 0;
         $lastClosed = null;
         $lastShort = null;
 
-        if ($withCouriers) {
-            $accountId = $kind === 'account' ? $this->carrier['id'] : null;
+        $accountId = $this->carrier['id'] ?? null;
 
-            $uncovered = Order::where('business_id', $businessId)
-                ->where('is_test', false)
-                ->where('delivery_status', OrderDeliveryStatus::DELIVERED)
-                ->whereNotNull('delivery_account_id')
-                ->when($accountId !== null, fn ($query) => $query->where('delivery_account_id', $accountId))
-                ->whereNotExists(fn ($query) => $query->selectRaw('1')
-                    ->from('courier_settlements')
-                    ->whereColumn('courier_settlements.delivery_account_id', 'orders.delivery_account_id')
-                    ->where('courier_settlements.status', '!=', 'pending')
-                    ->whereNull('courier_settlements.deleted_at')
-                    ->whereColumn('courier_settlements.period_start', '<=', 'orders.shipped_at')
-                    ->whereColumn('courier_settlements.period_end', '>=', 'orders.shipped_at'))
-                ->toBase()
-                ->selectRaw('count(*) as parcels, coalesce(sum(total_amount - coalesce(delivery_cost, 0)), 0) as amount')
-                ->first();
+        $uncovered = Order::where('business_id', $businessId)
+            ->where('is_test', false)
+            ->where('delivery_status', OrderDeliveryStatus::DELIVERED)
+            ->whereNotNull('delivery_account_id')
+            ->when($accountId !== null, fn ($query) => $query->where('delivery_account_id', $accountId))
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')
+                ->from('courier_settlements')
+                ->whereColumn('courier_settlements.delivery_account_id', 'orders.delivery_account_id')
+                ->where('courier_settlements.status', '!=', 'pending')
+                ->whereNull('courier_settlements.deleted_at')
+                ->whereColumn('courier_settlements.period_start', '<=', 'orders.shipped_at')
+                ->whereColumn('courier_settlements.period_end', '>=', 'orders.shipped_at'))
+            ->toBase()
+            ->selectRaw('count(*) as parcels, coalesce(sum(total_amount - coalesce(delivery_cost, 0)), 0) as amount')
+            ->first();
 
-            $toReceive += (float) $uncovered->amount;
-            $deliveredUnpaid += (int) $uncovered->parcels;
+        $toReceive += (float) $uncovered->amount;
+        $deliveredUnpaid += (int) $uncovered->parcels;
 
-            $closed = CourierSettlement::where('business_id', $businessId)
-                ->where('status', '!=', 'pending')
-                ->when($accountId !== null, fn ($query) => $query->where('delivery_account_id', $accountId));
+        $closed = CourierSettlement::where('business_id', $businessId)
+            ->where('status', '!=', 'pending')
+            ->when($accountId !== null, fn ($query) => $query->where('delivery_account_id', $accountId));
 
-            $lastClosed = (clone $closed)->latest('period_end')->first()?->period_end;
-            // Only a shortfall is worth flagging: the courier sent less
-            // than it owed. An overpayment or a match reads as "all good".
-            $short = (clone $closed)
-                ->where('difference_amount', '<=', -CourierSettlementService::MATCH_TOLERANCE_MAD)
-                ->latest('period_end')
-                ->first();
+        $lastClosed = (clone $closed)->latest('period_end')->first()?->period_end;
+        // Only a shortfall is worth flagging: the courier sent less
+        // than it owed. An overpayment or a match reads as "all good".
+        $short = (clone $closed)
+            ->where('difference_amount', '<=', -CourierSettlementService::MATCH_TOLERANCE_MAD)
+            ->latest('period_end')
+            ->first();
 
-            if ($short !== null) {
-                $lastShort = ['at' => $short->period_end, 'differenceMad' => (float) $short->difference_amount];
-            }
-        }
-
-        if ($withGuys) {
-            $guyId = $kind === 'guy' ? $this->carrier['id'] : null;
-
-            $owed = Order::where('business_id', $businessId)
-                ->where('is_test', false)
-                ->where('delivery_status', OrderDeliveryStatus::DELIVERED)
-                ->whereNotNull('delivery_guy_id')
-                ->whereNull('delivery_cash_settlement_id')
-                ->when($guyId !== null, fn ($query) => $query->where('delivery_guy_id', $guyId))
-                ->toBase()
-                ->selectRaw('count(*) as parcels, coalesce(sum(total_amount - coalesce(delivery_cost, 0)), 0) as amount')
-                ->first();
-
-            // Plus what each guy's last hand-over left open.
-            $carried = (float) DeliveryCashSettlement::where('business_id', $businessId)
-                ->whereIn('id', fn ($query) => $query->selectRaw('max(id)')
-                    ->from('delivery_cash_settlements')
-                    ->where('business_id', $businessId)
-                    ->when($guyId !== null, fn ($q) => $q->where('user_id', $guyId))
-                    ->groupBy('user_id'))
-                ->sum('balance_after');
-
-            $toReceive += (float) $owed->amount + $carried;
-            $deliveredUnpaid += (int) $owed->parcels;
-
-            $handovers = DeliveryCashSettlement::where('business_id', $businessId)
-                ->when($guyId !== null, fn ($query) => $query->where('user_id', $guyId));
-
-            $lastHandover = (clone $handovers)->latest('id')->first()?->created_at;
-
-            if ($lastHandover !== null && ($lastClosed === null || $lastHandover->greaterThan($lastClosed))) {
-                $lastClosed = $lastHandover;
-            }
-
-            // A short hand-over carries into the next one, so only the
-            // latest hand-over says whether the guy is still short.
-            $short = (clone $handovers)->latest('id')->first();
-
-            if ($short !== null && (float) $short->difference_amount > -CourierSettlementService::MATCH_TOLERANCE_MAD) {
-                $short = null;
-            }
-
-            if ($short !== null && ($lastShort === null || $short->created_at->greaterThan($lastShort['at']))) {
-                $lastShort = ['at' => $short->created_at, 'differenceMad' => (float) $short->difference_amount];
-            }
+        if ($short !== null) {
+            $lastShort = ['at' => $short->period_end, 'differenceMad' => (float) $short->difference_amount];
         }
 
         return [
@@ -1214,7 +1147,9 @@ class DashboardController extends Controller
 
         // Where the orders came from: a platform (Shopify…) or, for
         // manual orders, the channel (WhatsApp, Instagram…).
-        $labels = collect($this->sourceOptions($businessId))->pluck('label', 'value')->put('manual', __('Manual'));
+        $labels = $this->platformLabels($businessId)
+            ->merge(collect($this->sourceOptions())->pluck('label', 'value'))
+            ->put('manual', __('Manual'));
 
         $sources = $dimensionRows('source_platform')
             ->map(fn (Collection $rows, string $source) => [
@@ -1234,28 +1169,33 @@ class DashboardController extends Controller
     }
 
     /**
-     * What the Source filter can be set to: the platforms behind this
-     * business's stores, then the channels a manual order can come from.
+     * What the Source filter can be set to: the channels a manual order
+     * comes from (WhatsApp, Instagram…). The store platforms (Shopify,
+     * YouCan…) are not offered: the Stores filter already covers them.
      *
      * @return list<array{value: string, label: string}>
      */
-    private function sourceOptions(?int $businessId): array
+    private function sourceOptions(): array
     {
-        $platforms = Store::where('business_id', $businessId)
+        return array_values(collect(OrderSource::cases())
+            ->map(fn (OrderSource $source) => ['value' => $source->value, 'label' => __($source->label())])
+            ->all());
+    }
+
+    /**
+     * The names of the platforms behind this business's stores, by slug,
+     * for the "where orders came from" breakdown.
+     *
+     * @return Collection<string, string>
+     */
+    private function platformLabels(?int $businessId): Collection
+    {
+        return Store::where('business_id', $businessId)
             ->with('platform:id,name,slug')
             ->get()
             ->pluck('platform')
             ->filter()
-            ->unique('slug')
-            // YouCan is deliberately left out of the picker (product decision).
-            ->reject(fn ($platform) => in_array(strtolower($platform->slug), ['manual', 'youcan'], true))
-            ->sortBy('name')
-            ->map(fn ($platform) => ['value' => $platform->slug, 'label' => $platform->name]);
-
-        $channels = collect(OrderSource::cases())
-            ->map(fn (OrderSource $source) => ['value' => $source->value, 'label' => __($source->label())]);
-
-        return $platforms->concat($channels)->values()->all();
+            ->mapWithKeys(fn ($platform) => [(string) $platform->slug => (string) $platform->name]);
     }
 
     private function agentDashboard(User $user, Request $request): Response

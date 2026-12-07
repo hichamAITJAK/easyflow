@@ -4,6 +4,7 @@ import {
     ArrowRight,
     Ban,
     KeyRound,
+    LockKeyhole,
     PauseCircle,
     Pencil,
     PlayCircle,
@@ -43,12 +44,17 @@ import SuperAdminLayout from '@/layouts/super-admin/layout';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { home as managerHome } from '@/routes/manager';
-import { open as openBusiness } from '@/routes/manager/businesses';
+import {
+    accesses as managerAccesses,
+    open as managerOpenBusiness,
+} from '@/routes/manager/businesses';
 import {
     edit as editBusiness,
     index as businessesIndex,
+    open as platformOpenBusiness,
     status as businessStatus,
 } from '@/routes/super-admin/businesses';
+import { index as platformAccesses } from '@/routes/super-admin/businesses/accesses';
 import type {
     Business,
     BusinessStatus,
@@ -75,7 +81,6 @@ const ROLE_LABELS: Record<string, string> = {
     admin: 'Admin',
     confirmation_agent: 'Confirmation agent',
     fulfilment_agent: 'Fulfilment agent',
-    delivery_guy: 'Delivery guy',
     creatives_editor: 'Creatives editor',
 };
 
@@ -116,6 +121,8 @@ export default function SuperAdminBusinessesShow({
 
     const asManager = scope === 'manager';
     const Layout = asManager ? ManagerLayout : SuperAdminLayout;
+    const openBusiness = asManager ? managerOpenBusiness : platformOpenBusiness;
+    const accesses = asManager ? managerAccesses : platformAccesses;
 
     return (
         <Layout>
@@ -157,17 +164,42 @@ export default function SuperAdminBusinessesShow({
                     </div>
 
                     {asManager ? (
-                        <Button
-                            type="button"
-                            onClick={() =>
-                                router.post(openBusiness(business.id).url)
-                            }
-                        >
-                            {t('Open this business')}
-                            <ArrowRight />
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button variant="outline" asChild>
+                                <Link href={accesses(business.id)}>
+                                    <LockKeyhole />
+                                    {t('Accesses')}
+                                </Link>
+                            </Button>
+                            <Button
+                                type="button"
+                                onClick={() =>
+                                    router.post(openBusiness(business.id).url)
+                                }
+                            >
+                                {t('Open this business')}
+                                <ArrowRight />
+                            </Button>
+                        </div>
                     ) : (
                         <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                                type="button"
+                                onClick={() =>
+                                    router.post(openBusiness(business.id).url)
+                                }
+                            >
+                                {t('Open this business')}
+                                <ArrowRight />
+                            </Button>
+
+                            <Button variant="outline" asChild>
+                                <Link href={accesses(business.id)}>
+                                    <LockKeyhole />
+                                    {t('Accesses')}
+                                </Link>
+                            </Button>
+
                             <Button variant="outline" asChild>
                                 <Link href={editBusiness(business.id)}>
                                     <Pencil />

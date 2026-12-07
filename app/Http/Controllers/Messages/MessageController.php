@@ -7,6 +7,7 @@ use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\MessageReaction;
 use App\Models\Order;
 use App\Models\Scopes\BusinessScope;
 use App\Models\User;
@@ -78,8 +79,9 @@ class MessageController extends Controller
             'wide' => $wide,
             'conversations' => $this->conversations($user, 'mine', null, $wide),
             'contacts' => $this->chat->contacts($user, $wide)->map(fn (User $person) => $this->person($person, $wide))->values(),
-            // Reading the team's conversations happens inside a business.
-            'canOversee' => ! $wide && $this->chat->oversees($user),
+            // Reading the team's conversations happens inside a business;
+            // the super admin also reads everyone's from his own menu.
+            'canOversee' => $this->canOversee($user, $wide),
             'canLinkOrders' => in_array($user->role, TeamChat::ORDER_ROLES, true),
             'limits' => [
                 'imageBytes' => MessageImage::MAX_KILOBYTES * 1024,
@@ -88,6 +90,7 @@ class MessageController extends Controller
                 'keepDays' => Message::KEEP_DAYS,
                 'editMinutes' => Message::EDIT_MINUTES,
             ],
+            'reactions' => Message::REACTIONS,
             // A link from elsewhere can open one person's conversation.
             'openWith' => $request->integer('with') ?: null,
             'now' => now()->toIso8601String(),
@@ -102,7 +105,7 @@ class MessageController extends Controller
     {
         $user = $request->user();
         $wide = $this->wide($request);
-        $scope = ! $wide && $request->string('scope')->toString() === 'team' && $this->chat->oversees($user) ? 'team' : 'mine';
+        $scope = $request->string('scope')->toString() === 'team' && $this->canOversee($user, $wide) ? 'team' : 'mine';
         $search = $request->string('search')->trim()->toString() ?: null;
         $now = now();
 
@@ -366,7 +369,45 @@ class MessageController extends Controller
         $message->load($this->messageRelations());
 
         return response()->json([
-            'message' => $this->presentMessages(new EloquentCollection([$message]), $user, $conversation)[0],
+            'message' => $this->presentMessages(new EloquentCollection([$message]), $user, $conversation, $this->wide($request))[0],
+        ]);
+    }
+
+    /**
+     * React to a message with an emoji, as one of the conversation's two
+     * people. One reaction per person: another emoji replaces it, the same
+     * one takes it back. Touching the message brings the change to the
+     * other side with the next feed.
+     */
+    public function react(Request $request, Message $message): JsonResponse
+    {
+        $user = $request->user();
+        $conversation = $this->conversationOf($message, $user);
+
+        abort_unless($conversation->has($user) && ! $message->isDeleted(), 403);
+
+        $emoji = $request->validate([
+            'emoji' => ['required', 'string', 'in:'.implode(',', Message::REACTIONS)],
+        ])['emoji'];
+
+        DB::transaction(function () use ($message, $user, $emoji) {
+            $current = MessageReaction::where('message_id', $message->id)->where('user_id', $user->id)->first();
+
+            if ($current?->emoji === $emoji) {
+                $current->delete();
+            } elseif ($current !== null) {
+                $current->update(['emoji' => $emoji]);
+            } else {
+                MessageReaction::create(['message_id' => $message->id, 'user_id' => $user->id, 'emoji' => $emoji]);
+            }
+
+            $message->touch();
+        });
+
+        $message->load($this->messageRelations());
+
+        return response()->json([
+            'message' => $this->presentMessages(new EloquentCollection([$message]), $user, $conversation, $this->wide($request))[0],
         ]);
     }
 
@@ -397,6 +438,8 @@ class MessageController extends Controller
                 'image_width' => null,
                 'image_height' => null,
             ]);
+
+            $message->reactions()->delete();
 
             if ($path !== null) {
                 Storage::disk(Message::DISK)->delete($path);
@@ -516,6 +559,16 @@ class MessageController extends Controller
         return Conversation::withoutGlobalScope(BusinessScope::class)->find($id);
     }
 
+    /**
+     * Whether the list offers the conversations one reads without taking
+     * part: a business's, inside it; every one, for the super admin's own
+     * menu.
+     */
+    private function canOversee(User $user, bool $wide): bool
+    {
+        return $wide ? $this->chat->overseesPlatform($user) : $this->chat->oversees($user);
+    }
+
     /** Whether this call comes from a wide page. */
     private function wide(Request $request): bool
     {
@@ -607,7 +660,7 @@ class MessageController extends Controller
             // One's own conversation is named after the other person; a
             // conversation being read is named after both.
             'other' => $other ? $this->person($other, $wide, $conversation) : null,
-            'people' => $mine ? [] : $people->map(fn (User $person) => $this->person($person))->values()->all(),
+            'people' => $mine ? [] : $people->map(fn (User $person) => $this->person($person, $wide, $conversation))->values()->all(),
             'unread' => $mine ? (int) ($conversation->unread_count ?? 0) : 0,
             'last_message_at' => $conversation->last_message_at?->toIso8601String(),
             'preview' => $latest ? [
@@ -641,7 +694,6 @@ class MessageController extends Controller
             'name' => $user->name,
             'role' => $user->role->value,
             'avatar' => $user->avatar,
-            'city' => $user->role === UserRole::DELIVERY_GUY ? $user->delivery_city : null,
             'business' => $business,
             'active' => $user->status === UserStatus::ACTIVE,
         ];
@@ -652,7 +704,7 @@ class MessageController extends Controller
      */
     private function messageRelations(): array
     {
-        return ['replyTo', 'order'];
+        return ['replyTo', 'order', 'reactions.user:id,name'];
     }
 
     /**
@@ -703,6 +755,21 @@ class MessageController extends Controller
                     ? max(0, (int) now()->diffInSeconds($message->created_at->copy()->addMinutes(Message::EDIT_MINUTES), false))
                     : 0,
                 'can_delete' => $participant && ! $deleted && ($mine || $moderates),
+                'can_react' => $participant && ! $deleted,
+                // Grouped by emoji, in the order they were first given.
+                'reactions' => $deleted ? [] : $message->reactions
+                    ->sortBy('id')
+                    ->groupBy('emoji')
+                    ->map(fn ($group, $emoji) => [
+                        'emoji' => (string) $emoji,
+                        'count' => $group->count(),
+                        'mine' => $group->contains('user_id', $viewer->id),
+                        'names' => $group->map(fn (MessageReaction $reaction) => $reaction->user_id === $viewer->id
+                            ? __('You')
+                            : ($reaction->user?->name ?? ''))->values()->all(),
+                    ])
+                    ->values()
+                    ->all(),
             ];
         })->values()->all();
     }
