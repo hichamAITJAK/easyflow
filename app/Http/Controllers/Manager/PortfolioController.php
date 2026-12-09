@@ -4,10 +4,8 @@ namespace App\Http\Controllers\Manager;
 
 use App\Enums\OrderConfirmationStatus;
 use App\Enums\OrderDeliveryStatus;
-use App\Enums\UserRole;
 use App\Http\Controllers\Concerns\DescribesBusiness;
 use App\Http\Controllers\Controller;
-use App\Http\Controllers\SuperAdmin\BusinessAccessController;
 use App\Models\AccountManagerLedgerEntry;
 use App\Models\Business;
 use App\Models\Order;
@@ -109,12 +107,6 @@ class PortfolioController extends Controller
             abort(404);
         }
 
-        // A fulfilment manager adding an agent to this business goes
-        // straight to the form.
-        if ($request->user()->role === UserRole::FULFILMENT_MANAGER && $request->input('then') === 'new-agent') {
-            return to_route('users.create', ['role' => UserRole::FULFILMENT_AGENT->value]);
-        }
-
         return to_route('dashboard');
     }
 
@@ -131,21 +123,6 @@ class PortfolioController extends Controller
         return Inertia::render('super-admin/businesses/show', [
             ...$this->businessDetails($business),
             // Tells the page to wear his shell and drop the platform's actions.
-            'scope' => 'manager',
-        ]);
-    }
-
-    /**
-     * The logins of one of his businesses (couriers, stores, banks...),
-     * written by the super admin. Read-only for him.
-     */
-    public function accesses(Request $request, Business $business): Response
-    {
-        $this->assertHolds($request->user(), $business);
-
-        return Inertia::render('super-admin/businesses/accesses', [
-            ...BusinessAccessController::page($business),
-            // Tells the page to wear his shell and drop the write actions.
             'scope' => 'manager',
         ]);
     }
@@ -200,7 +177,7 @@ class PortfolioController extends Controller
             ->keyBy('business_id');
 
         $names = Business::whereIn('id', $byBusiness->keys())->pluck('name', 'id');
-        $rates = $manager->portfolio()->pluck($manager->role->portfolioColumns()[1] ?? 'account_manager_commission', 'id');
+        $rates = $manager->managedBusinesses()->pluck('account_manager_commission', 'id');
 
         return Inertia::render('manager/commissions', [
             'pay' => [

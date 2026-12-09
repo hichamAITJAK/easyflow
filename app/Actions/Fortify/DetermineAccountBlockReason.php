@@ -4,6 +4,7 @@ namespace App\Actions\Fortify;
 
 use App\Enums\BusinessStatus;
 use App\Enums\LoginContext;
+use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\User;
 
@@ -31,7 +32,7 @@ class DetermineAccountBlockReason
             $user->status === UserStatus::INVITED => 'user-invited',
             // Platform staff: the state of a business he has open is that
             // business's matter, never a reason to lock him out.
-            $user->role->isStaff() => null,
+            $user->role === UserRole::ACCOUNT_MANAGER => null,
             $user->business?->status === BusinessStatus::SUSPENDED => 'business-suspended',
             $user->business?->status === BusinessStatus::CANCELLED => 'business-cancelled',
             default => null,

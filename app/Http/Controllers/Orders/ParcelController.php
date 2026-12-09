@@ -8,6 +8,7 @@ use App\Http\Controllers\Concerns\ScopesAgentAccess;
 use App\Http\Controllers\Controller;
 use App\Models\DeliveryAccount;
 use App\Models\Order;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -45,14 +46,19 @@ class ParcelController extends Controller
             ? $this->applyFulfilmentStoreScope(Order::query(), $user)
             : $this->applyOrderAssignmentScope(Order::query(), $user);
 
+        // The courier filter also offers "Own delivery": the parcels carried
+        // by the business's own delivery guys, which sit on no account.
         $accountIds = $this->resolveIdList($request, 'delivery_account_ids', 'delivery_account_id');
+        $ownDelivery = $request->boolean('own_delivery');
 
         $query = $query
-            ->with(['deliveryAccount.courier:id,name,slug'])
+            ->with(['deliveryAccount.courier:id,name,slug', 'deliveryGuy:id,name,delivery_city'])
             ->where('business_id', $businessId)
             ->whereNotNull('courier_tracking_number')
             ->when($request->string('delivery_status')->toString(), fn ($query, $status) => $query->where('delivery_status', $status))
-            ->when($accountIds !== [], fn ($query) => $query->whereIn('delivery_account_id', $accountIds))
+            ->when($accountIds !== [] || $ownDelivery, fn ($query) => $query->where(fn ($carrier) => $carrier
+                ->when($accountIds !== [], fn ($carrier) => $carrier->whereIn('delivery_account_id', $accountIds))
+                ->when($ownDelivery, fn ($carrier) => $carrier->orWhereNotNull('delivery_guy_id'))))
             ->when($request->date('date_from'), fn ($query, $date) => $query->whereDate('shipped_at', '>=', $date))
             ->when($request->date('date_to'), fn ($query, $date) => $query->whereDate('shipped_at', '<=', $date));
 
@@ -68,7 +74,10 @@ class ParcelController extends Controller
             'filters' => [
                 ...$request->only(['search', 'sort', 'direction', 'per_page', 'delivery_status', 'date_from', 'date_to']),
                 'delivery_account_ids' => $this->idListParam($request, 'delivery_account_ids', 'delivery_account_id'),
+                'own_delivery' => $ownDelivery ? '1' : null,
             ],
+            // Offered only to a business that delivers some parcels itself.
+            'hasOwnDelivery' => User::where('business_id', $businessId)->where('role', UserRole::DELIVERY_GUY)->exists(),
             'deliveryAccounts' => DeliveryAccount::where('business_id', $businessId)
                 ->with('courier:id,name,slug')
                 ->get(['id', 'courier_id', 'label']),

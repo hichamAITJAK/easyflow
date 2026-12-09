@@ -12,6 +12,7 @@ export const CHAT_ROLE_LABELS: Partial<Record<UserRole, string>> = {
     account_manager: 'Account manager',
     confirmation_agent: 'Confirmation',
     fulfilment_agent: 'Fulfilment',
+    delivery_guy: 'Delivery',
 };
 
 /** The order people are grouped in when choosing who to write to. */
@@ -21,6 +22,7 @@ export const CHAT_ROLE_ORDER: UserRole[] = [
     'admin',
     'confirmation_agent',
     'fulfilment_agent',
+    'delivery_guy',
 ];
 
 /** The same role colours as the Team page, so a role reads the same everywhere. */
@@ -34,6 +36,8 @@ const ROLE_TINT: Partial<Record<UserRole, string>> = {
         'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
     fulfilment_agent:
         'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
+    delivery_guy:
+        'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
 };
 
 const tint = (role: UserRole) =>
@@ -134,6 +138,6 @@ export function usePersonLine(): (person: ChatPerson) => string {
     return (person) => {
         const role = t(CHAT_ROLE_LABELS[person.role] ?? person.role);
 
-        return [role, person.business].filter(Boolean).join(' · ');
+        return [role, person.city, person.business].filter(Boolean).join(' · ');
     };
 }

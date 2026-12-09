@@ -7,7 +7,6 @@ use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class UpdateUserRequest extends FormRequest
 {
@@ -18,7 +17,7 @@ class UpdateUserRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()->can('manage-team');
+        return $this->user()->can('manage-users');
     }
 
     /**
@@ -33,14 +32,11 @@ class UpdateUserRequest extends FormRequest
 
         return [
             ...$this->userRules($user->id),
-            // A fulfilment manager adds fulfilment agents only.
-            ...($this->user()->role === UserRole::FULFILMENT_MANAGER
-                ? ['role' => ['required', Rule::in([UserRole::FULFILMENT_AGENT->value])]]
-                : []),
             'password' => $this->optionalPasswordRules(),
             ...match ($this->input('role')) {
                 UserRole::CONFIRMATION_AGENT->value => $this->confirmationAgentRules((int) $this->user()->business_id),
                 UserRole::FULFILMENT_AGENT->value => $this->fulfilmentAgentRules((int) $this->user()->business_id),
+                UserRole::DELIVERY_GUY->value => $this->deliveryGuyRules(),
                 default => [],
             },
         ];

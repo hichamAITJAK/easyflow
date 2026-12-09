@@ -22,6 +22,7 @@ use App\Models\Customer;
 use App\Models\CustomerBlacklistEntry;
 use App\Models\DailyStatsReason;
 use App\Models\DeliveryAccount;
+use App\Models\DeliveryCashSettlement;
 use App\Models\DeliveryCourrier;
 use App\Models\EcommercePlatform;
 use App\Models\Invoice;
@@ -53,8 +54,8 @@ use Illuminate\Support\Str;
  * Everything looks Moroccan (see MoroccanData): names, 06/07 phones,
  * cities and neighbourhoods, addresses, products priced in MAD. Orders
  * arrive from every connected platform and from the manual channels
- * (WhatsApp, Instagram, …), go out with the couriers, and only recent
- * orders are still in progress.
+ * (WhatsApp, Instagram, …), go out with the couriers or with our own
+ * delivery guys, and only recent orders are still in progress.
  *
  * Two businesses, each with its own team, catalogue, customers, orders,
  * and money (see businesses()):
@@ -74,6 +75,12 @@ class FakerSeeder extends Seeder
 
     /** @var array<int, User> */
     private array $fulfilmentAgents = [];
+
+    /** @var array<int, User> keyed by delivery city */
+    private array $deliveryGuys = [];
+
+    /** @var array<int, float> delivery guy id => his pay per delivered parcel */
+    private array $deliveryGuyRates = [];
 
     /** @var array<int, Store> */
     private array $stores = [];
@@ -149,6 +156,7 @@ class FakerSeeder extends Seeder
         $this->seedOrders($business);
         $this->refreshCustomerCounts();
         $this->seedCommissions($business);
+        $this->seedDeliveryGuyPay($business);
         $this->seedCourierSettlements($business);
         $this->seedPerformanceTargets($business);
         $this->seedDailyStatsSummary($business);
@@ -170,7 +178,10 @@ class FakerSeeder extends Seeder
                     'admin' => ['admin@email.com', 'Karim Benjelloun'],
                     'agent' => ['agent@email.com', 'Salma Idrissi'],
                     'fulfilment' => ['fulfilment@email.com', 'Ayoub Ouazzani'],
+                    'delivery' => ['delivery@email.com', 'Abdelilah Chraibi'],
                 ],
+                // city => pay per delivered parcel; the first one gets the fixed login.
+                'delivery_cities' => ['Casablanca' => 25, 'Rabat' => 25, 'Marrakech' => 20],
                 // null: the five connected platform stores.
                 'manual_stores' => null,
                 // null: the whole catalogue.
@@ -186,7 +197,9 @@ class FakerSeeder extends Seeder
                     'admin' => ['admin2@email.com', 'Nadia Berrada'],
                     'agent' => ['agent2@email.com', 'Imane Tahiri'],
                     'fulfilment' => ['fulfilment2@email.com', 'Omar Skalli'],
+                    'delivery' => ['delivery2@email.com', 'Rachid Amzil'],
                 ],
+                'delivery_cities' => ['Casablanca' => 25, 'Fès' => 20, 'Tanger' => 22],
                 // A brand with no online shop: two manual stores only.
                 'manual_stores' => ['Lbaraka Style', 'Lbaraka Maison'],
                 'catalogue' => [
@@ -208,6 +221,8 @@ class FakerSeeder extends Seeder
         $this->profile = $profile;
         $this->agents = [];
         $this->fulfilmentAgents = [];
+        $this->deliveryGuys = [];
+        $this->deliveryGuyRates = [];
         $this->stores = [];
         $this->deliveryAccounts = [];
         $this->products = [];
@@ -257,6 +272,23 @@ class FakerSeeder extends Seeder
         $this->fulfilmentAgents[] = $staff(...$login['fulfilment'], role: UserRole::FULFILMENT_AGENT);
         $person = $colleague(false);
         $this->fulfilmentAgents[] = $staff(MoroccanData::staffEmail($person), $person['name'], UserRole::FULFILMENT_AGENT);
+
+        // Our own delivery guys, one per city we deliver ourselves.
+        $first = true;
+
+        foreach ($this->profile['delivery_cities'] as $city => $rate) {
+            [$email, $name] = $first ? $login['delivery'] : [null, null];
+            $first = false;
+
+            if ($name === null) {
+                $person = $colleague(false);
+                [$email, $name] = [MoroccanData::staffEmail($person), $person['name']];
+            }
+
+            $guy = $staff($email, $name, UserRole::DELIVERY_GUY, ['delivery_city' => $city]);
+            $this->deliveryGuys[$city] = $guy;
+            $this->deliveryGuyRates[$guy->id] = (float) $rate;
+        }
     }
 
     private function seedStores(Business $business): void
@@ -582,17 +614,25 @@ class FakerSeeder extends Seeder
             $outcomeAt = null;
 
             if ($confirmationStatus === OrderConfirmationStatus::SUBMITTED_TO_COURIER->value) {
+                $guy = $this->deliveryGuys[$customer->city] ?? null;
+                $ownDelivery = $guy !== null && fake()->boolean(60);
+
                 $order->shipped_at = $this->notAfterNow($orderedAt->copy()->addHours(rand(2, 30)));
                 $order->ready_for_pickup_at = $order->shipped_at->copy()->subHours(rand(1, 6));
 
-                $deliveryStatus = $this->courierDeliveryStatus($daysAgo);
+                $deliveryStatus = $ownDelivery
+                    ? $this->ownDeliveryStatus($daysAgo)
+                    : $this->courierDeliveryStatus($daysAgo);
 
                 $order->delivery_status = OrderDeliveryStatus::from($deliveryStatus);
                 $order->is_delivery_active = ! in_array($order->delivery_status, [OrderDeliveryStatus::DELIVERED, OrderDeliveryStatus::CANCELLED_AT_COURIER], true);
 
                 if (in_array($order->delivery_status, [OrderDeliveryStatus::DELIVERED, OrderDeliveryStatus::REFUSED, OrderDeliveryStatus::RETURNED_IN_TRANSIT, OrderDeliveryStatus::RETURN_RECEIVED], true)) {
-                    // A courier takes one to four days.
-                    $outcomeAt = $this->notAfterNow($order->shipped_at->copy()->addDays(rand(1, 4))->addMinutes(rand(0, 600)));
+                    // Our guys settle a parcel the same or next day; a
+                    // courier takes one to four.
+                    $outcomeAt = $this->notAfterNow($ownDelivery
+                        ? $order->shipped_at->copy()->addHours(rand(3, 30))
+                        : $order->shipped_at->copy()->addDays(rand(1, 4))->addMinutes(rand(0, 600)));
                 }
 
                 if (in_array($order->delivery_status, [OrderDeliveryStatus::RETURNED_IN_TRANSIT, OrderDeliveryStatus::RETURN_RECEIVED, OrderDeliveryStatus::REFUSED], true)) {
@@ -603,28 +643,38 @@ class FakerSeeder extends Seeder
                     $order->return_received_at = $this->notAfterNow(($outcomeAt ?? $order->shipped_at)->copy()->addDays(rand(1, 3)));
                 }
 
-                $deliveryAccount = fake()->randomElement($this->deliveryAccounts);
-                $order->delivery_account_id = $deliveryAccount->id;
-                $order->courier_tracking_number = strtoupper(Str::random(3)).fake()->numerify('#########');
-                $order->courier_slug = $deliveryAccount->courier->slug;
-                $order->delivery_cost = $customer->city === 'Casablanca' ? 20 : fake()->randomElement([30, 35, 35, 40]);
+                if ($ownDelivery) {
+                    $order->delivery_guy_id = $guy->id;
+                    $order->courier_tracking_number = $codes->localTracking($guy->delivery_city);
+                    $order->courier_slug = 'own';
+                    // His pay is the parcel's delivery cost, once delivered.
+                    $order->delivery_cost = $order->delivery_status === OrderDeliveryStatus::DELIVERED ? $this->deliveryGuyRates[$guy->id] : 0;
+                    $order->returned_cost = 0;
+                    $order->refused_cost = 0;
+                } else {
+                    $deliveryAccount = fake()->randomElement($this->deliveryAccounts);
+                    $order->delivery_account_id = $deliveryAccount->id;
+                    $order->courier_tracking_number = strtoupper(Str::random(3)).fake()->numerify('#########');
+                    $order->courier_slug = $deliveryAccount->courier->slug;
+                    $order->delivery_cost = $customer->city === 'Casablanca' ? 20 : fake()->randomElement([30, 35, 35, 40]);
 
-                if ($order->delivery_status === OrderDeliveryStatus::OUT_FOR_DELIVERY) {
-                    $order->delivery_driver_name = MoroccanData::name(false);
-                    $order->delivery_driver_phone = MoroccanData::phone();
-                }
+                    if ($order->delivery_status === OrderDeliveryStatus::OUT_FOR_DELIVERY) {
+                        $order->delivery_driver_name = MoroccanData::name(false);
+                        $order->delivery_driver_phone = MoroccanData::phone();
+                    }
 
-                // Force some "stranded" in-transit orders 3+ days old for the stranded-orders report.
-                if ($deliveryStatus === OrderDeliveryStatus::IN_TRANSIT->value && $daysAgo < 4) {
-                    $order->shipped_at = $now->copy()->subDays(rand(4, 8));
-                }
+                    // Force some "stranded" in-transit orders 3+ days old for the stranded-orders report.
+                    if ($deliveryStatus === OrderDeliveryStatus::IN_TRANSIT->value && $daysAgo < 4) {
+                        $order->shipped_at = $now->copy()->subDays(rand(4, 8));
+                    }
 
-                if (in_array($order->delivery_status, [OrderDeliveryStatus::RETURNED_IN_TRANSIT, OrderDeliveryStatus::RETURN_RECEIVED], true)) {
-                    $order->returned_cost = $order->delivery_cost;
-                }
+                    if (in_array($order->delivery_status, [OrderDeliveryStatus::RETURNED_IN_TRANSIT, OrderDeliveryStatus::RETURN_RECEIVED], true)) {
+                        $order->returned_cost = $order->delivery_cost;
+                    }
 
-                if ($order->delivery_status === OrderDeliveryStatus::REFUSED) {
-                    $order->refused_cost = $order->delivery_cost;
+                    if ($order->delivery_status === OrderDeliveryStatus::REFUSED) {
+                        $order->refused_cost = $order->delivery_cost;
+                    }
                 }
 
                 $order->updated_at = $outcomeAt ?? $order->shipped_at;
@@ -678,6 +728,31 @@ class FakerSeeder extends Seeder
                 OrderDeliveryStatus::RETURNED_IN_TRANSIT->value => 3,
                 OrderDeliveryStatus::RETURN_RECEIVED->value => 15,
                 OrderDeliveryStatus::CANCELLED_AT_COURIER->value => 2,
+            ],
+        });
+    }
+
+    /** Where one of our own delivery guy's parcels stands. */
+    private function ownDeliveryStatus(int $daysAgo): string
+    {
+        return $this->weightedRandom(match (true) {
+            $daysAgo < 2 => [
+                OrderDeliveryStatus::AWAITING_PICKUP->value => 35,
+                OrderDeliveryStatus::READY_FOR_PICKUP->value => 30,
+                OrderDeliveryStatus::OUT_FOR_DELIVERY->value => 35,
+            ],
+            $daysAgo <= 10 => [
+                OrderDeliveryStatus::DELIVERED->value => 60,
+                OrderDeliveryStatus::OUT_FOR_DELIVERY->value => 8,
+                OrderDeliveryStatus::POSTPONED->value => 6,
+                OrderDeliveryStatus::DELIVERY_ATTEMPT_FAILED->value => 6,
+                OrderDeliveryStatus::REFUSED->value => 12,
+                OrderDeliveryStatus::RETURN_RECEIVED->value => 8,
+            ],
+            default => [
+                OrderDeliveryStatus::DELIVERED->value => 82,
+                OrderDeliveryStatus::REFUSED->value => 4,
+                OrderDeliveryStatus::RETURN_RECEIVED->value => 14,
             ],
         });
     }
@@ -825,7 +900,7 @@ class FakerSeeder extends Seeder
                 'order_id' => $order->id,
                 'from_status' => $order->confirmation_status->value,
                 'to_status' => $order->delivery_status->value,
-                'changed_by_user_id' => null,
+                'changed_by_user_id' => $order->delivery_guy_id,
                 'note' => null,
                 'created_at' => $outcomeAt ?? $this->notAfterNow(($order->shipped_at ?? $cursor)->copy()->addHours(1)),
             ];
@@ -949,6 +1024,84 @@ class FakerSeeder extends Seeder
                     'total_amount' => round($currentOrders->count() * $amount, 2),
                     'status' => 'draft',
                 ]);
+            }
+        }
+    }
+
+    /**
+     * Each delivery guy's pay per delivered parcel, and his weekly cash
+     * hand-overs: every week before last is settled, the same way the
+     * settlements page does it, one of them short so a balance carries.
+     */
+    private function seedDeliveryGuyPay(Business $business): void
+    {
+        $admin = User::where('business_id', $business->id)->where('role', UserRole::ADMIN)->first();
+
+        foreach ($this->deliveryGuys as $guy) {
+            $rate = $this->deliveryGuyRates[$guy->id];
+
+            $rule = CommissionRule::factory()->onDelivery()->create([
+                'business_id' => $business->id,
+                'user_id' => $guy->id,
+                'payment_mode' => CommissionPaymentMode::COMMISSION,
+                'amount' => $rate,
+            ]);
+
+            $delivered = Order::where('business_id', $business->id)
+                ->where('delivery_guy_id', $guy->id)
+                ->where('delivery_status', OrderDeliveryStatus::DELIVERED)
+                ->get()
+                ->each(function (Order $order) {
+                    $order->delivered_at = OrderStatusEvent::where('order_id', $order->id)
+                        ->where('to_status', OrderDeliveryStatus::DELIVERED->value)
+                        ->value('created_at');
+                })
+                ->sortBy('delivered_at');
+
+            CommissionLedgerEntry::insert($delivered->where('is_test', false)->map(fn (Order $order) => [
+                'business_id' => $business->id,
+                'user_id' => $guy->id,
+                'order_id' => $order->id,
+                'commission_rule_id' => $rule->id,
+                'invoice_id' => null,
+                'amount' => $rate,
+                'entry_type' => 'earned',
+                'reversed_entry_id' => null,
+                'description' => 'Parcel delivered',
+                'created_at' => $order->delivered_at,
+            ])->values()->all());
+
+            $lastWeek = Carbon::now()->subWeek()->startOfWeek();
+            $weeks = $delivered
+                ->filter(fn (Order $order) => Carbon::parse($order->delivered_at)->lessThan($lastWeek))
+                ->groupBy(fn (Order $order) => Carbon::parse($order->delivered_at)->startOfWeek()->toDateString());
+
+            $carried = 0.0;
+            $shortWeek = $weeks->isEmpty() ? null : $weeks->keys()->random();
+
+            foreach ($weeks as $week => $parcels) {
+                $expected = round($parcels->sum(fn (Order $o) => (float) $o->total_amount - (float) $o->delivery_cost) + $carried, 2);
+                $received = $week === $shortWeek ? round($expected - fake()->randomElement([50, 100, 150]), 2) : $expected;
+                $difference = round($received - $expected, 2);
+
+                $settlement = DeliveryCashSettlement::create([
+                    'business_id' => $business->id,
+                    'user_id' => $guy->id,
+                    'settled_by_user_id' => $admin?->id,
+                    'amount' => $expected,
+                    'received_amount' => $received,
+                    'difference_amount' => $difference,
+                    'balance_after' => abs($difference) < 0.01 ? 0 : round(-$difference, 2),
+                    'parcels_count' => $parcels->count(),
+                    'status' => abs($difference) < 1 ? 'reconciled' : 'disputed',
+                    'note' => $difference < 0 ? 'Il manque une partie, à rendre la semaine prochaine.' : null,
+                ]);
+
+                $settlement->forceFill(['created_at' => Carbon::parse($week)->endOfWeek()->setTime(18, 0)])->save();
+
+                Order::whereIn('id', $parcels->pluck('id'))->update(['delivery_cash_settlement_id' => $settlement->id]);
+
+                $carried = (float) $settlement->balance_after;
             }
         }
     }

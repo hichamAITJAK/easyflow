@@ -2,14 +2,14 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\UserRole;
 use App\Services\Operations\AccountManagers\AccountManagerService;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * An account manager (or a fulfilment manager) works in a business only
- * while it is his.
+ * An account manager works in a business only while it is his.
  *
  * The business he has open is a stored id. If the super admin takes that
  * business away while he is signed in, nothing else would stop his next
@@ -28,7 +28,7 @@ class KeepAccountManagerInHisBusinesses
 
         if (
             $user !== null
-            && $user->role->holdsBusinesses()
+            && $user->role === UserRole::ACCOUNT_MANAGER
             && $user->active_business_id !== null
             && ! $this->accountManagers->holdsActiveBusiness($user)
         ) {

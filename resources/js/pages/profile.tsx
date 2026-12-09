@@ -42,8 +42,7 @@ const roleLabels: Record<UserRole, string> = {
     admin: 'Admin',
     confirmation_agent: 'Confirmation Agent',
     fulfilment_agent: 'Fulfilment Agent',
-    account_manager: 'Account Manager',
-    fulfilment_manager: 'Fulfilment Manager',
+    delivery_guy: 'Delivery Guy',
 };
 
 const statusClasses: Record<UserStatus, string> = {

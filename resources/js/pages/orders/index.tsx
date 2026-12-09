@@ -33,6 +33,7 @@ import { BlacklistOrderDialog } from '@/components/orders/blacklist-order-dialog
 import { CancelOrderDialog } from '@/components/orders/cancel-order-dialog';
 import { ChangeRecipientDialog } from '@/components/orders/change-recipient-dialog';
 import { CreateShipmentDialog } from '@/components/orders/create-shipment-dialog';
+import type { DeliveryGuyOption } from '@/components/orders/create-shipment-dialog';
 import { OrderBulkAssignDialog } from '@/components/orders/order-bulk-assign-dialog';
 import { OrderBulkDeleteDialog } from '@/components/orders/order-bulk-delete-dialog';
 import { OrderBulkStatusDialog } from '@/components/orders/order-bulk-status-dialog';
@@ -294,6 +295,7 @@ export default function OrdersIndex({
     stores,
     agents,
     deliveryAccounts,
+    deliveryGuys,
 }: {
     orders: Paginated<Order>;
     metrics: OrderMetrics;
@@ -301,6 +303,7 @@ export default function OrdersIndex({
     stores: SimpleOption[];
     agents: AgentOption[];
     deliveryAccounts: DeliveryAccount[];
+    deliveryGuys: DeliveryGuyOption[];
 }) {
     const { t } = useTranslation();
 
@@ -322,8 +325,6 @@ export default function OrdersIndex({
     const getInitials = useInitials();
     const { auth } = usePage<PageProps>().props;
     const isAdmin = ADMIN_ROLES.includes(auth.user.role);
-    // Reviews are not the business admin's (see the manage-reviews gate).
-    const canManageReviews = auth.can?.manageReviews ?? false;
 
     const { draft, updateFilters, resetFilters, hasActiveFilters } =
         useTableFilters(ordersIndex().url, filters, FILTER_KEYS);
@@ -1021,7 +1022,7 @@ export default function OrdersIndex({
                 onCancel={setCancelOrder}
                 onDelete={setDeleteOrder}
                 onBlacklist={setBlacklistOrder}
-                onAddReview={canManageReviews ? setReviewOrder : undefined}
+                onAddReview={setReviewOrder}
                 onChangeRecipient={setRecipientOrder}
             />
             <AddReviewDialog
@@ -1039,6 +1040,7 @@ export default function OrdersIndex({
                 onOpenChange={(open) => !open && setShipmentOrder(null)}
                 order={shipmentOrder}
                 deliveryAccounts={deliveryAccounts}
+                deliveryGuys={deliveryGuys}
             />
             <CancelOrderDialog
                 open={cancelOrder !== null}

@@ -34,16 +34,13 @@ const firstName = (name: string) => name.trim().split(/\s+/u)[0] ?? name;
  * The left pane: search, the tabs, and the conversations, newest first.
  *
  * "Team" is for the admin and the account manager only: the conversations
- * of their team, which they read without taking part. On the super
- * admin's own page the same tab is "Everyone": every conversation of the
- * platform.
+ * of their team, which they read without taking part.
  */
 export function ConversationList({
     conversations,
     me,
     scope,
     canOversee,
-    wide = false,
     loading,
     activeKey,
     onScope,
@@ -54,8 +51,6 @@ export function ConversationList({
     me: ChatPerson;
     scope: ChatScope;
     canOversee: boolean;
-    /** The page lists several businesses: oversight covers them all. */
-    wide?: boolean;
     loading: boolean;
     /** "u:12" or "c:5": the conversation open on the right. */
     activeKey: string | null;
@@ -128,7 +123,7 @@ export function ConversationList({
                                 value="team"
                                 className={PILL_TABS_TRIGGER}
                             >
-                                {wide ? t('Everyone') : t('Team')}
+                                {t('Team')}
                             </TabsTrigger>
                         )}
                     </TabsList>
@@ -150,11 +145,9 @@ export function ConversationList({
                             : filter === 'unread'
                               ? t('No unread messages.')
                               : filter === 'team'
-                                ? wide
-                                    ? t('Nobody has written to anyone yet.')
-                                    : t(
-                                          'Your team has not written to each other yet.',
-                                      )
+                                ? t(
+                                      'Your team has not written to each other yet.',
+                                  )
                                 : t('No conversations yet.')}
                     </p>
                 ) : (
@@ -319,28 +312,9 @@ function Row({
                             )}
                         </>
                     ) : (
-                        <>
-                            {people.map((person) => (
-                                <RoleTag key={person.id} role={person.role} />
-                            ))}
-                            {/* Read from the platform: which business. */}
-                            {people.find((person) => person.business)
-                                ?.business && (
-                                <span className="inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-full border px-2 text-[11px] leading-none font-medium text-muted-foreground">
-                                    <Building2
-                                        className="size-3 flex-none"
-                                        aria-hidden
-                                    />
-                                    <span className="truncate">
-                                        {
-                                            people.find(
-                                                (person) => person.business,
-                                            )?.business
-                                        }
-                                    </span>
-                                </span>
-                            )}
-                        </>
+                        people.map((person) => (
+                            <RoleTag key={person.id} role={person.role} />
+                        ))
                     )}
                 </span>
             </span>

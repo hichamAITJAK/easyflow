@@ -4,7 +4,6 @@ namespace App\Http\Controllers\SuperAdmin;
 
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
-use App\Http\Controllers\Concerns\ManagesUserAvatar;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SuperAdmin\SaveAccountManagerRequest;
 use App\Models\AccountManagerLedgerEntry;
@@ -23,13 +22,9 @@ use Inertia\Response;
 /**
  * The super admin's side of account managers: create them, give each his
  * businesses and his pay, and settle what the platform owes him.
- * FulfilmentManagerController is the same screens for fulfilment managers:
- * only the hooks at the bottom differ.
  */
 class AccountManagerController extends Controller
 {
-    use ManagesUserAvatar;
-
     public function __construct(private readonly AccountManagerService $accountManagers) {}
 
     public function index(): Response
@@ -39,8 +34,8 @@ class AccountManagerController extends Controller
             ->groupBy('account_manager_id')
             ->pluck('owed', 'account_manager_id');
 
-        $managers = User::where('role', $this->role())
-            ->with(['accountManagerProfile', $this->businessesRelation()])
+        $managers = User::where('role', UserRole::ACCOUNT_MANAGER)
+            ->with(['accountManagerProfile', 'managedBusinesses:id,name,account_manager_id,account_manager_commission'])
             ->orderBy('name')
             ->get()
             ->map(fn (User $manager) => [
@@ -50,7 +45,6 @@ class AccountManagerController extends Controller
 
         return Inertia::render('super-admin/account-managers/index', [
             'managers' => $managers,
-            'kind' => $this->kind(),
         ]);
     }
 
@@ -59,8 +53,6 @@ class AccountManagerController extends Controller
         return Inertia::render('super-admin/account-managers/form', [
             'manager' => null,
             'businesses' => $this->assignableBusinesses(null),
-            'avatarOptions' => $this->avatarOptions(),
-            'kind' => $this->kind(),
         ]);
     }
 
@@ -73,22 +65,19 @@ class AccountManagerController extends Controller
                 'name' => $data['name'],
                 'email' => $data['email'],
                 'phone' => PhoneNumber::format($data['phone'] ?? null),
-                'role' => $this->role(),
-                'status' => $data['status'] ?? UserStatus::ACTIVE->value,
+                'role' => UserRole::ACCOUNT_MANAGER,
+                'status' => UserStatus::ACTIVE,
             ]);
             $manager->password = Hash::make($data['password']);
-            $this->applyAvatar($request, $manager, $data);
             $manager->save();
 
             $this->savePay($manager, $data);
             $this->accountManagers->assign($manager, $request->commissions());
         });
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => $this->role() === UserRole::FULFILMENT_MANAGER
-            ? __('Fulfilment manager created.')
-            : __('Account manager created.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Account manager created.')]);
 
-        return to_route($this->routePrefix().'.index');
+        return to_route('super-admin.account-managers.index');
     }
 
     /**
@@ -98,7 +87,7 @@ class AccountManagerController extends Controller
     public function edit(User $accountManager): Response
     {
         $this->assertManager($accountManager);
-        $accountManager->load(['accountManagerProfile', $this->businessesRelation()]);
+        $accountManager->load(['accountManagerProfile', 'managedBusinesses:id,name,account_manager_id,account_manager_commission']);
 
         return Inertia::render('super-admin/account-managers/form', [
             'manager' => [
@@ -106,8 +95,6 @@ class AccountManagerController extends Controller
                 'phone' => $accountManager->phone,
             ],
             'businesses' => $this->assignableBusinesses($accountManager),
-            'avatarOptions' => $this->avatarOptions(),
-            'kind' => $this->kind(),
             'ledger' => [
                 'owed' => $this->accountManagers->owed($accountManager),
                 'paid' => round((float) AccountManagerLedgerEntry::where('account_manager_id', $accountManager->id)->whereNotNull('paid_at')->sum('amount'), 2),
@@ -133,18 +120,15 @@ class AccountManagerController extends Controller
                 $accountManager->password = Hash::make($data['password']);
             }
 
-            $this->applyAvatar($request, $accountManager, $data);
             $accountManager->save();
 
             $this->savePay($accountManager, $data);
             $this->accountManagers->assign($accountManager, $request->commissions());
         });
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => $this->role() === UserRole::FULFILMENT_MANAGER
-            ? __('Fulfilment manager updated.')
-            : __('Account manager updated.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Account manager updated.')]);
 
-        return to_route($this->routePrefix().'.edit', $accountManager);
+        return to_route('super-admin.account-managers.edit', $accountManager);
     }
 
     /**
@@ -207,17 +191,16 @@ class AccountManagerController extends Controller
             'name' => $manager->name,
             'email' => $manager->email,
             'status' => $manager->status->value,
-            'avatar' => $manager->avatar,
             'last_login_at' => $manager->last_login_at?->toIso8601String(),
             'payment_mode' => $manager->accountManagerProfile?->payment_mode->value,
             'salary_amount' => $manager->accountManagerProfile?->salary_amount,
             'salary_period' => $manager->accountManagerProfile?->salary_period,
-            'businesses' => $manager->getRelation($this->relationName())
+            'businesses' => $manager->managedBusinesses
                 ->sortBy('name')
                 ->map(fn (Business $business) => [
                     'business_id' => $business->id,
                     'name' => $business->name,
-                    'commission' => $business->getAttribute($this->columns()[1]),
+                    'commission' => $business->account_manager_commission,
                 ])
                 ->values()
                 ->all(),
@@ -232,12 +215,10 @@ class AccountManagerController extends Controller
      */
     private function assignableBusinesses(?User $manager): array
     {
-        $holder = $this->columns()[0];
-
         return Business::query()
             ->where(fn ($query) => $query
-                ->whereNull($holder)
-                ->when($manager !== null, fn ($query) => $query->orWhere($holder, $manager->id)))
+                ->whereNull('account_manager_id')
+                ->when($manager !== null, fn ($query) => $query->orWhere('account_manager_id', $manager->id)))
             ->orderBy('name')
             ->get(['id', 'name'])
             ->map(fn (Business $business) => ['id' => $business->id, 'name' => $business->name])
@@ -271,43 +252,6 @@ class AccountManagerController extends Controller
 
     private function assertManager(User $user): void
     {
-        abort_unless($user->role === $this->role(), 404);
-    }
-
-    /** The role these screens manage. */
-    protected function role(): UserRole
-    {
-        return UserRole::ACCOUNT_MANAGER;
-    }
-
-    /** Tells the shared pages which wording and links to use. */
-    protected function kind(): string
-    {
-        return 'account';
-    }
-
-    protected function routePrefix(): string
-    {
-        return 'super-admin.account-managers';
-    }
-
-    protected function relationName(): string
-    {
-        return 'managedBusinesses';
-    }
-
-    /**
-     * @return array{0: string, 1: string}
-     */
-    private function columns(): array
-    {
-        return $this->role()->portfolioColumns() ?? ['account_manager_id', 'account_manager_commission'];
-    }
-
-    private function businessesRelation(): string
-    {
-        [$holder, $rate] = $this->columns();
-
-        return $this->relationName().":id,name,{$holder},{$rate}";
+        abort_unless($user->role === UserRole::ACCOUNT_MANAGER, 404);
     }
 }

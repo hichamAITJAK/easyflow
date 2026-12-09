@@ -1,7 +1,8 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, IdCard, Package } from 'lucide-react';
+import { Head, Link, router } from '@inertiajs/react';
+import { ArrowLeft, IdCard, Package, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmationAgentForm } from '@/components/confirmation-agent-form';
+import { DeliveryGuyForm } from '@/components/delivery-guy-form';
 import { FulfilmentAgentForm } from '@/components/fulfilment-agent-form';
 import Heading from '@/components/heading';
 import { PILL_TABS_LIST, PILL_TABS_TRIGGER } from '@/components/pill-tabs';
@@ -9,10 +10,10 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTranslation } from '@/hooks/use-translation';
 import { dashboard } from '@/routes';
 import { index as usersIndex } from '@/routes/users';
-import type { PageProps, Product, Store } from '@/types';
+import type { Product, Store } from '@/types';
 import type { PerformanceMetric, PerformanceTargetPeriod } from '@/types/agent';
 
-type TeamRole = 'confirmation_agent' | 'fulfilment_agent';
+type TeamRole = 'confirmation_agent' | 'fulfilment_agent' | 'delivery_guy';
 
 export default function UsersCreate({
     role: initialRole,
@@ -31,11 +32,7 @@ export default function UsersCreate({
 }) {
     const { t } = useTranslation();
 
-    const { auth } = usePage<PageProps>().props;
-    const fulfilmentOnly = auth.user.role === 'fulfilment_manager';
-    const [role, setRole] = useState<TeamRole>(
-        fulfilmentOnly ? 'fulfilment_agent' : initialRole,
-    );
+    const [role, setRole] = useState<TeamRole>(initialRole);
 
     return (
         <>
@@ -65,21 +62,26 @@ export default function UsersCreate({
                         onValueChange={(val) => setRole(val as TeamRole)}
                     >
                         <TabsList className={PILL_TABS_LIST}>
-                            {!fulfilmentOnly && (
-                                <TabsTrigger
-                                    value="confirmation_agent"
-                                    className={PILL_TABS_TRIGGER}
-                                >
-                                    <IdCard className="size-4" />
-                                    <span>{t('Confirmation Agent')}</span>
-                                </TabsTrigger>
-                            )}
+                            <TabsTrigger
+                                value="confirmation_agent"
+                                className={PILL_TABS_TRIGGER}
+                            >
+                                <IdCard className="size-4" />
+                                <span>{t('Confirmation Agent')}</span>
+                            </TabsTrigger>
                             <TabsTrigger
                                 value="fulfilment_agent"
                                 className={PILL_TABS_TRIGGER}
                             >
                                 <Package className="size-4" />
                                 <span>{t('Fulfilment Agent')}</span>
+                            </TabsTrigger>
+                            <TabsTrigger
+                                value="delivery_guy"
+                                className={PILL_TABS_TRIGGER}
+                            >
+                                <Truck className="size-4" />
+                                <span>{t('Delivery Guy')}</span>
                             </TabsTrigger>
                         </TabsList>
                     </Tabs>
@@ -94,9 +96,15 @@ export default function UsersCreate({
                         onSuccess={() => router.get(usersIndex())}
                         onCancel={() => router.get(usersIndex())}
                     />
-                ) : (
+                ) : role === 'fulfilment_agent' ? (
                     <FulfilmentAgentForm
                         stores={stores}
+                        avatarOptions={avatarOptions}
+                        onSuccess={() => router.get(usersIndex())}
+                        onCancel={() => router.get(usersIndex())}
+                    />
+                ) : (
+                    <DeliveryGuyForm
                         avatarOptions={avatarOptions}
                         onSuccess={() => router.get(usersIndex())}
                         onCancel={() => router.get(usersIndex())}

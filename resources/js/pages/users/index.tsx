@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import {
     getCoreRowModel,
     getPaginationRowModel,
@@ -42,11 +42,11 @@ import {
     edit as usersEdit,
     index as usersIndexRoute,
 } from '@/routes/users';
-import type { PageProps, User } from '@/types';
+import type { User } from '@/types';
 import { createColumns } from './columns';
 import type { AgentWorkload } from './columns';
 
-type AgentTab = 'confirmation_agent' | 'fulfilment_agent';
+type AgentTab = 'confirmation_agent' | 'fulfilment_agent' | 'delivery_guy';
 
 const tabConfig: Record<
     AgentTab,
@@ -64,11 +64,18 @@ const tabConfig: Record<
         emptyDescription:
             'Add agents to prepare and scan parcels in the warehouse.',
     },
+    delivery_guy: {
+        label: 'Delivery guys',
+        emptyTitle: 'No delivery guys yet',
+        emptyDescription:
+            'Add your own delivery guys for the cities you deliver in yourself.',
+    },
 };
 
 const ADD_LABELS: Record<AgentTab, string> = {
     confirmation_agent: 'Add confirmation agent',
     fulfilment_agent: 'Add fulfilment agent',
+    delivery_guy: 'Add delivery guy',
 };
 
 export default function UsersIndex({
@@ -82,11 +89,7 @@ export default function UsersIndex({
     const { t } = useTranslation();
 
     const getInitials = useInitials();
-    const { auth } = usePage<PageProps>().props;
-    const fulfilmentOnly = auth.user.role === 'fulfilment_manager';
-    const [tab, setTab] = useState<AgentTab>(
-        fulfilmentOnly ? 'fulfilment_agent' : 'confirmation_agent',
-    );
+    const [tab, setTab] = useState<AgentTab>('confirmation_agent');
     const [deletingUser, setDeletingUser] = useState<User | null>(null);
     const [search, setSearch] = useState('');
 
@@ -106,6 +109,7 @@ export default function UsersIndex({
             fulfilment_agent: users.filter(
                 (user) => user.role === 'fulfilment_agent',
             ),
+            delivery_guy: users.filter((user) => user.role === 'delivery_guy'),
         }),
         [users],
     );
@@ -133,9 +137,10 @@ export default function UsersIndex({
                 getInitials,
                 onEdit: handleEdit,
                 onDelete: setDeletingUser,
+                role: tab,
                 workload,
             }),
-        [getInitials, workload],
+        [getInitials, tab, workload],
     );
 
     const table = useReactTable({
@@ -164,7 +169,7 @@ export default function UsersIndex({
                         className="mb-0"
                         title={t('Team')}
                         description={t(
-                            'Manage your confirmation agents and fulfilment agents.',
+                            'Manage your confirmation agents, fulfilment agents and delivery guys.',
                         )}
                     />
                     <Button onClick={handleCreate}>
@@ -181,17 +186,15 @@ export default function UsersIndex({
                     }}
                 >
                     <TabsList className={PILL_TABS_LIST}>
-                        {!fulfilmentOnly && (
-                            <TabsTrigger
-                                value="confirmation_agent"
-                                className={PILL_TABS_TRIGGER}
-                            >
-                                <span>{t('Confirmation agents')}</span>
-                                <span className={PILL_TABS_COUNT}>
-                                    {usersByTab.confirmation_agent.length}
-                                </span>
-                            </TabsTrigger>
-                        )}
+                        <TabsTrigger
+                            value="confirmation_agent"
+                            className={PILL_TABS_TRIGGER}
+                        >
+                            <span>{t('Confirmation agents')}</span>
+                            <span className={PILL_TABS_COUNT}>
+                                {usersByTab.confirmation_agent.length}
+                            </span>
+                        </TabsTrigger>
                         <TabsTrigger
                             value="fulfilment_agent"
                             className={PILL_TABS_TRIGGER}
@@ -201,73 +204,80 @@ export default function UsersIndex({
                                 {usersByTab.fulfilment_agent.length}
                             </span>
                         </TabsTrigger>
+                        <TabsTrigger
+                            value="delivery_guy"
+                            className={PILL_TABS_TRIGGER}
+                        >
+                            <span>{t('Delivery guys')}</span>
+                            <span className={PILL_TABS_COUNT}>
+                                {usersByTab.delivery_guy.length}
+                            </span>
+                        </TabsTrigger>
                     </TabsList>
 
-                    {(['confirmation_agent', 'fulfilment_agent'] as const).map(
-                        (tabValue) => (
-                            <TabsContent
-                                key={tabValue}
-                                value={tabValue}
-                                className="space-y-6 pt-4"
-                            >
-                                {activeTabUsers.length === 0 ? (
-                                    <Empty className="border">
-                                        <EmptyHeader>
-                                            <EmptyMedia variant="icon">
-                                                <UsersIcon />
-                                            </EmptyMedia>
-                                            <EmptyTitle>
-                                                {t(config.emptyTitle)}
-                                            </EmptyTitle>
-                                            <EmptyDescription>
-                                                {t(config.emptyDescription)}
-                                            </EmptyDescription>
-                                        </EmptyHeader>
-                                        <EmptyContent>
-                                            <Button onClick={handleCreate}>
-                                                <Plus />
-                                                {t(ADD_LABELS[tab])}
-                                            </Button>
-                                        </EmptyContent>
-                                    </Empty>
-                                ) : (
-                                    <DataTableCard>
-                                        <DataTableCardToolbar>
-                                            <Input
-                                                className="max-w-sm"
-                                                placeholder={t(
-                                                    'Search by name, email, or phone…',
-                                                )}
-                                                value={search}
-                                                onChange={(event) =>
-                                                    setSearch(
-                                                        event.target.value,
-                                                    )
-                                                }
-                                            />
-                                            <DataTableViewOptions
-                                                table={table}
-                                            />
-                                        </DataTableCardToolbar>
+                    {(
+                        [
+                            'confirmation_agent',
+                            'fulfilment_agent',
+                            'delivery_guy',
+                        ] as const
+                    ).map((tabValue) => (
+                        <TabsContent
+                            key={tabValue}
+                            value={tabValue}
+                            className="space-y-6 pt-4"
+                        >
+                            {activeTabUsers.length === 0 ? (
+                                <Empty className="border">
+                                    <EmptyHeader>
+                                        <EmptyMedia variant="icon">
+                                            <UsersIcon />
+                                        </EmptyMedia>
+                                        <EmptyTitle>
+                                            {t(config.emptyTitle)}
+                                        </EmptyTitle>
+                                        <EmptyDescription>
+                                            {t(config.emptyDescription)}
+                                        </EmptyDescription>
+                                    </EmptyHeader>
+                                    <EmptyContent>
+                                        <Button onClick={handleCreate}>
+                                            <Plus />
+                                            {t(ADD_LABELS[tab])}
+                                        </Button>
+                                    </EmptyContent>
+                                </Empty>
+                            ) : (
+                                <DataTableCard>
+                                    <DataTableCardToolbar>
+                                        <Input
+                                            className="max-w-sm"
+                                            placeholder={t(
+                                                'Search by name, email, or phone…',
+                                            )}
+                                            value={search}
+                                            onChange={(event) =>
+                                                setSearch(event.target.value)
+                                            }
+                                        />
+                                        <DataTableViewOptions table={table} />
+                                    </DataTableCardToolbar>
 
-                                        <DataTableCardTable>
-                                            <DataTable
-                                                table={table}
-                                                columnCount={columns.length}
-                                                emptyMessage="No matching team members found."
-                                            />
-                                        </DataTableCardTable>
+                                    <DataTableCardTable>
+                                        <DataTable
+                                            table={table}
+                                            columnCount={columns.length}
+                                            emptyMessage="No matching team members found."
+                                        />
+                                    </DataTableCardTable>
 
-                                        <DataTableCardFooter>
-                                            <DataTablePagination
-                                                table={table}
-                                            />
-                                        </DataTableCardFooter>
-                                    </DataTableCard>
-                                )}
-                            </TabsContent>
-                        ),
-                    )}
+                                    <DataTableCardFooter>
+                                        <DataTablePagination table={table} />
+                                    </DataTableCardFooter>
+                                </DataTableCard>
+                            )}
+                        </TabsContent>
+                    ))}
                 </Tabs>
             </div>
 

@@ -2,7 +2,6 @@
 
 use App\Enums\OrderDeliveryStatus;
 use App\Enums\UserRole;
-use App\Models\Business;
 use App\Models\CommissionLedgerEntry;
 use App\Models\DeliveryAccount;
 use App\Models\DeliveryCourrier;
@@ -95,57 +94,4 @@ test('the cards aggregate every business and filter down to one', function () {
         ->where('filters.date_from', now()->subDays(4)->toDateString())
         ->has('trend.buckets', 5)
         ->etc());
-});
-
-test('the finance card sums every business and narrows to one courier account', function () {
-    $a = makeBusinessUser()->business_id;
-    $b = makeBusinessUser()->business_id;
-    Business::whereKey($b)->update(['name' => 'Atlas']);
-
-    $courier = DeliveryCourrier::create(['name' => 'Sendit', 'slug' => 'sendit']);
-    $accountA = DeliveryAccount::create(['business_id' => $a, 'courier_id' => $courier->id, 'label' => 'main', 'api_credentials' => '{}', 'status' => 'active']);
-    $accountB = DeliveryAccount::create(['business_id' => $b, 'courier_id' => $courier->id, 'label' => 'main', 'api_credentials' => '{}', 'status' => 'active']);
-
-    foreach ([[$a, $accountA, 300], [$b, $accountB, 200]] as [$business, $account, $total]) {
-        $order = makeOrder($business, [
-            'confirmation_status' => 'submitted_to_courier',
-            'delivery_status' => OrderDeliveryStatus::DELIVERED,
-            'delivery_account_id' => $account->id,
-            'total_amount' => $total,
-            'delivery_cost' => 20,
-            'shipped_at' => now(),
-        ]);
-        OrderStatusEvent::create(['business_id' => $business, 'order_id' => $order->id, 'from_status' => 'in_transit', 'to_status' => 'delivered']);
-    }
-    // A test order never counts.
-    makeOrder($a, ['delivery_status' => OrderDeliveryStatus::DELIVERED, 'delivery_account_id' => $accountA->id, 'total_amount' => 999, 'is_test' => true]);
-
-    $this->actingAs(superAdmin())->get(route('super-admin.dashboard'))
-        ->assertInertia(fn ($page) => $page
-            ->where('carriers', [
-                ['value' => 'acc:'.$accountA->id, 'label' => 'Sendit — Acme', 'kind' => 'account'],
-                ['value' => 'acc:'.$accountB->id, 'label' => 'Sendit — Atlas', 'kind' => 'account'],
-            ])
-            ->where('filters.carrier', null)
-            ->where('finance.income.totalMad', 500)
-            ->where('finance.expected.toReceiveMad', 460)
-            ->where('finance.expected.deliveredUnpaid', 2)
-            ->where('finance.parcels.total', 2)
-            ->etc());
-
-    $this->actingAs(superAdmin())->get(route('super-admin.dashboard', ['carrier' => 'acc:'.$accountB->id]))
-        ->assertInertia(fn ($page) => $page
-            ->where('filters.carrier', 'acc:'.$accountB->id)
-            ->where('finance.income.totalMad', 200)
-            ->where('finance.expected.toReceiveMad', 180)
-            ->where('finance.parcels.total', 1)
-            ->etc());
-
-    // Another business's account is not offered once one business is picked.
-    $this->actingAs(superAdmin())->get(route('super-admin.dashboard', ['business' => $a, 'carrier' => 'acc:'.$accountB->id]))
-        ->assertInertia(fn ($page) => $page
-            ->has('carriers', 1)
-            ->where('filters.carrier', null)
-            ->where('finance.income.totalMad', 300)
-            ->etc());
 });

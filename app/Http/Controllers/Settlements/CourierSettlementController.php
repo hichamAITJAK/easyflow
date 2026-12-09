@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers\Settlements;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\CourierSettlement;
 use App\Models\DeliveryAccount;
+use App\Models\DeliveryCashSettlement;
+use App\Models\User;
 use App\Services\Operations\Settlements\CourierSettlementService;
+use App\Services\Operations\Settlements\DeliveryCashSettlementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,8 +41,26 @@ class CourierSettlementController extends Controller
             ->latest('period_end')
             ->get();
 
+        $guys = User::where('business_id', $businessId)
+            ->where('role', UserRole::DELIVERY_GUY)
+            ->orderBy('name')
+            ->get(['id', 'name', 'business_id']);
+
+        $cash = app(DeliveryCashSettlementService::class);
+
         return Inertia::render('settlements/index', [
             'settlements' => $settlements,
+            'deliveryGuys' => $guys->map(fn (User $guy) => [
+                'id' => $guy->id,
+                'name' => $guy->name,
+                'owed' => $cash->owed($guy),
+                'parcels' => $cash->owedParcels($guy)->count(),
+                'carried' => $cash->carried($guy),
+            ])->values(),
+            'cashSettlements' => DeliveryCashSettlement::where('business_id', $businessId)
+                ->with(['deliveryGuy:id,name', 'settledBy:id,name'])
+                ->latest('id')
+                ->get(),
             'deliveryAccounts' => DeliveryAccount::where('business_id', $businessId)
                 ->with('courier:id,name,slug')
                 ->get(['id', 'courier_id', 'label']),

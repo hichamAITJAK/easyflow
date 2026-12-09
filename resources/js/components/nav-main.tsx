@@ -1,4 +1,4 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import {
     SidebarGroup,
     SidebarGroupLabel,
@@ -15,15 +15,8 @@ import {
 import { toUrl } from '@/lib/utils';
 import type { NavGroup, NavItem } from '@/types';
 
-/** Section order in the sidebar. Main has no heading. */
-const GROUPS: NavGroup[] = [
-    'Main',
-    'Sales',
-    'Catalog',
-    'Team',
-    'Finance',
-    'Setup',
-];
+/** Section order in the sidebar. */
+const GROUPS: NavGroup[] = ['Platform', 'Team', 'Finance', 'Setup'];
 
 export function NavMain({ items = [] }: { items: NavItem[] }) {
     const { t } = useTranslation();
@@ -31,19 +24,13 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
     const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
 
     // Messages waiting, for whoever has the Messages link.
-    const isMessages = (item: NavItem) =>
-        item.badge === 'messages' || item.badge === 'messages-all';
     const counted = (item: NavItem) =>
-        isMessages(item) || item.badge === 'research';
+        item.badge === 'messages' || item.badge === 'messages-all';
     useMessagesUnreadSync(
-        items.some(isMessages),
+        items.some(counted),
         items.some((item) => item.badge === 'messages-all'),
     );
-    const messagesUnread = useMessagesUnread();
-    // Product research cards with something new.
-    const researchWaiting = Number(usePage().props.researchWaiting ?? 0);
-    const countOf = (item: NavItem) =>
-        item.badge === 'research' ? researchWaiting : messagesUnread;
+    const unread = useMessagesUnread();
 
     /**
      * A nav item stays lit on its own sub-pages ("/stores" on
@@ -78,7 +65,7 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
 
     const sections = GROUPS.map((group) => ({
         group,
-        items: items.filter((item) => (item.group ?? 'Main') === group),
+        items: items.filter((item) => (item.group ?? 'Platform') === group),
     })).filter((section) => section.items.length > 0);
 
     return (
@@ -88,17 +75,15 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
                     key={section.group}
                     className={index === 0 ? 'px-2.5 pt-2 pb-0' : 'px-2.5 py-0'}
                 >
-                    {section.group !== 'Main' && (
-                        <SidebarGroupLabel
-                            className={
-                                index === 0
-                                    ? 'h-auto px-2 pt-1 pb-1.5 text-xs font-medium text-muted-foreground'
-                                    : 'h-auto px-2 pt-5 pb-1.5 text-xs font-medium text-muted-foreground'
-                            }
-                        >
-                            {t(section.group)}
-                        </SidebarGroupLabel>
-                    )}
+                    <SidebarGroupLabel
+                        className={
+                            index === 0
+                                ? 'h-auto px-2 pt-1 pb-1.5 text-xs font-medium text-muted-foreground'
+                                : 'h-auto px-2 pt-5 pb-1.5 text-xs font-medium text-muted-foreground'
+                        }
+                    >
+                        {t(section.group)}
+                    </SidebarGroupLabel>
                     <SidebarMenu className="gap-0.5">
                         {section.items.map((item) => (
                             <SidebarMenuItem key={item.title}>
@@ -116,7 +101,7 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
                                                 {/* Collapsed to icons, a dot says
                                                     there is something waiting. */}
                                                 {counted(item) &&
-                                                    countOf(item) > 0 && (
+                                                    unread > 0 && (
                                                         <span className="absolute -top-1 -right-1 hidden size-2 rounded-full bg-[#F2602F] group-data-[collapsible=icon]:block" />
                                                     )}
                                             </span>
@@ -124,18 +109,12 @@ export function NavMain({ items = [] }: { items: NavItem[] }) {
                                         <span className="truncate">
                                             {t(item.title)}
                                         </span>
-                                        {counted(item) && countOf(item) > 0 && (
+                                        {counted(item) && unread > 0 && (
                                             <span className="ml-auto flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-full bg-[#F2602F] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums group-data-[collapsible=icon]:hidden">
-                                                {countOf(item) > 99
-                                                    ? '99+'
-                                                    : countOf(item)}
+                                                {unread > 99 ? '99+' : unread}
                                                 <span className="sr-only">
                                                     {' '}
-                                                    {item.badge === 'research'
-                                                        ? t(
-                                                              'new research updates',
-                                                          )
-                                                        : t('unread messages')}
+                                                    {t('unread messages')}
                                                 </span>
                                             </span>
                                         )}

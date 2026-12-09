@@ -19,7 +19,7 @@ export default function AppLayout({
     const AppLayoutTemplate =
         auth.user?.role === 'confirmation_agent' ||
         auth.user?.role === 'fulfilment_agent' ||
-        auth.user?.role === 'fulfilment_manager'
+        auth.user?.role === 'delivery_guy'
             ? AppHeaderLayout
             : AppSidebarLayout;
 

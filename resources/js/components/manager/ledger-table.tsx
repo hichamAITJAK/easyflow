@@ -1,18 +1,6 @@
-import {
-    getCoreRowModel,
-    getSortedRowModel,
-    useReactTable,
-} from '@tanstack/react-table';
-import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import {
-    ArrowUpRight,
-    Banknote,
-    PackageCheck,
-    PackageX,
-    Search,
-    Wallet,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
+import type { ColumnDef } from '@tanstack/react-table';
+import { Search, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { DataTable } from '@/components/data-table/data-table';
 import {
@@ -21,7 +9,6 @@ import {
     DataTableCardTable,
     DataTableCardToolbar,
 } from '@/components/data-table/data-table-card';
-import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
 import { DataTableResetFiltersButton } from '@/components/data-table/data-table-reset-filters-button';
 import { DataTableViewOptions } from '@/components/data-table/data-table-view-options';
 import { Badge } from '@/components/ui/badge';
@@ -52,12 +39,6 @@ const TYPE_LABELS: Record<LedgerEntry['type'], string> = {
     commission: 'Delivered order',
     reversal: 'Order returned',
     salary: 'Salary',
-};
-
-const TYPE_ICONS: Record<LedgerEntry['type'], LucideIcon> = {
-    commission: PackageCheck,
-    reversal: PackageX,
-    salary: Banknote,
 };
 
 const ANY = 'all';
@@ -98,18 +79,12 @@ export function LedgerTable({ entries }: { entries: LedgerEntry[] }) {
 
     const total = visible.reduce((sum, entry) => sum + entry.amount, 0);
 
-    const [sorting, setSorting] = useState<SortingState>([
-        { id: 'date', desc: true },
-    ]);
-
     const columns = useMemo<ColumnDef<LedgerEntry>[]>(
         () => [
             {
-                accessorFn: (entry) => entry.created_at ?? '',
+                accessorKey: 'created_at',
                 id: 'date',
-                header: ({ column }) => (
-                    <DataTableColumnHeader column={column} title={t('Date')} />
-                ),
+                header: () => t('Date'),
                 cell: ({ row }) => (
                     <span className="text-sm whitespace-nowrap text-muted-foreground tabular-nums">
                         {row.original.created_at
@@ -119,76 +94,46 @@ export function LedgerTable({ entries }: { entries: LedgerEntry[] }) {
                 ),
             },
             {
-                accessorFn: (entry) => t(TYPE_LABELS[entry.type]),
+                accessorKey: 'type',
                 id: 'for',
-                header: ({ column }) => (
-                    <DataTableColumnHeader column={column} title={t('For')} />
-                ),
+                header: () => t('For'),
                 cell: ({ row }) => (
-                    <div className="flex items-center gap-3">
-                        <span
-                            className={cn(
-                                'flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground',
-                                row.original.type === 'reversal' &&
-                                    'border-destructive/20 bg-destructive/10 text-destructive',
-                            )}
-                        >
-                            {(() => {
-                                const Icon = TYPE_ICONS[row.original.type];
-
-                                return <Icon className="size-4" />;
-                            })()}
+                    <div className="grid gap-0.5">
+                        <span className="font-semibold">
+                            {t(TYPE_LABELS[row.original.type])}
                         </span>
-                        <div className="min-w-0">
-                            <p className="truncate font-medium">
-                                {t(TYPE_LABELS[row.original.type])}
-                            </p>
-                            {(row.original.order_id !== null ||
-                                row.original.note) && (
-                                <p className="truncate text-xs text-muted-foreground">
-                                    {row.original.order_id !== null && (
-                                        <span className="font-mono">
-                                            {t('Order')} #
-                                            {row.original.order_id}
-                                        </span>
-                                    )}
-                                    {row.original.note}
-                                </p>
-                            )}
-                        </div>
+                        {(row.original.order_id !== null ||
+                            row.original.note) && (
+                            <span className="text-xs text-muted-foreground">
+                                {row.original.order_id !== null && (
+                                    <span className="font-mono">
+                                        {t('Order')} #{row.original.order_id}
+                                    </span>
+                                )}
+                                {row.original.note}
+                            </span>
+                        )}
                     </div>
                 ),
             },
             {
-                accessorFn: (entry) => entry.business ?? '',
-                id: 'business',
-                header: ({ column }) => (
-                    <DataTableColumnHeader
-                        column={column}
-                        title={t('Business')}
-                    />
-                ),
-                cell: ({ row }) =>
-                    row.original.business ?? (
-                        <span className="text-muted-foreground">—</span>
-                    ),
+                accessorKey: 'business',
+                header: () => t('Business'),
+                cell: ({ row }) => row.original.business ?? '—',
             },
             {
-                accessorFn: (entry) => entry.paid_at ?? '',
+                accessorKey: 'paid_at',
                 id: 'payment',
-                header: ({ column }) => (
-                    <DataTableColumnHeader
-                        column={column}
-                        title={t('Payment')}
-                    />
-                ),
+                header: () => t('Payment'),
                 cell: ({ row }) =>
                     row.original.paid_at ? (
                         <div className="grid gap-0.5">
-                            <span className="inline-flex items-center gap-1 text-sm font-medium text-success">
-                                <ArrowUpRight className="size-3.5" />
+                            <Badge
+                                variant="outline"
+                                className="w-fit rounded-full border-0 bg-[#16A08E]/10 px-2.5 py-1 text-xs font-semibold text-[#0C7D6F]"
+                            >
                                 {t('Paid')}
-                            </span>
+                            </Badge>
                             <span className="text-xs text-muted-foreground tabular-nums">
                                 {formatDateTime(row.original.paid_at)}
                             </span>
@@ -204,28 +149,18 @@ export function LedgerTable({ entries }: { entries: LedgerEntry[] }) {
             },
             {
                 accessorKey: 'amount',
-                header: ({ column }) => (
-                    <div className="flex justify-end">
-                        <DataTableColumnHeader
-                            column={column}
-                            title={t('Amount')}
-                        />
-                    </div>
+                header: () => (
+                    <span className="block text-right">{t('Amount')}</span>
                 ),
                 cell: ({ row }) => (
                     <span
                         className={cn(
-                            'block text-right whitespace-nowrap tabular-nums',
-                            row.original.amount < 0 && 'text-destructive',
+                            'block text-right font-mono text-sm font-semibold whitespace-nowrap tabular-nums',
+                            row.original.amount < 0 && 'text-destructive-text',
                         )}
                     >
-                        <span className="font-mono text-sm font-semibold">
-                            {row.original.amount > 0 ? '+' : ''}
-                            {ledgerMoney(row.original.amount)}
-                        </span>
-                        <span className="ml-1 text-xs text-muted-foreground">
-                            MAD
-                        </span>
+                        {row.original.amount > 0 ? '+' : ''}
+                        {ledgerMoney(row.original.amount)} MAD
                     </span>
                 ),
             },
@@ -238,10 +173,7 @@ export function LedgerTable({ entries }: { entries: LedgerEntry[] }) {
     const table = useReactTable({
         data: visible,
         columns,
-        state: { sorting },
-        onSortingChange: setSorting,
         getCoreRowModel: getCoreRowModel(),
-        getSortedRowModel: getSortedRowModel(),
     });
 
     const filterClass =

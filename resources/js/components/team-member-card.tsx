@@ -19,8 +19,7 @@ const roleLabels: Record<User['role'], string> = {
     admin: 'Admin',
     confirmation_agent: 'Confirmation Agent',
     fulfilment_agent: 'Fulfilment Agent',
-    account_manager: 'Account Manager',
-    fulfilment_manager: 'Fulfilment Manager',
+    delivery_guy: 'Delivery Guy',
 };
 
 const roleBadgeClasses: Record<User['role'], string> = {
@@ -31,8 +30,8 @@ const roleBadgeClasses: Record<User['role'], string> = {
         'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
     fulfilment_agent:
         'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
-    account_manager: 'bg-foreground/10 text-foreground',
-    fulfilment_manager: 'bg-foreground/10 text-foreground',
+    delivery_guy:
+        'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
 };
 
 const statusBadgeClasses: Record<User['status'], string> = {

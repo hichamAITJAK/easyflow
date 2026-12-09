@@ -104,12 +104,12 @@ test('guests cannot preview an invoice', function () {
         ->assertUnauthorized();
 });
 
-test('an agent previews their own invoice', function () {
+test('a delivery guy previews their own invoice', function () {
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
-    $agent = makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT, 'business_id' => $admin->business_id]);
-    $invoice = makePreviewInvoice($admin->business_id, $agent->id);
+    $driver = makeBusinessUser(['role' => UserRole::DELIVERY_GUY, 'business_id' => $admin->business_id]);
+    $invoice = makePreviewInvoice($admin->business_id, $driver->id);
 
-    $this->actingAs($agent)
+    $this->actingAs($driver)
         ->getJson(route('commission-entries.invoices.show', $invoice))
         ->assertOk()
         ->assertJsonPath('invoice_number', $invoice->invoice_number);

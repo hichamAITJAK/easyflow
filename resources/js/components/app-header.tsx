@@ -1,10 +1,9 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { ChevronDown, Headset, PackageCheck, Warehouse } from 'lucide-react';
+import { ChevronDown, Headset, PackageCheck, Truck } from 'lucide-react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { AppearanceDropdown } from '@/components/appearance-dropdown';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { LanguageDropdown } from '@/components/language-dropdown';
-import { BusinessSwitcher } from '@/components/manager/business-switcher';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -44,11 +43,11 @@ const ROLE_CHIPS = {
         caption: 'Fulfilment',
         className: 'bg-[#EFA22C]/12 text-[#A87110]',
     },
-    fulfilment_manager: {
-        icon: Warehouse,
-        label: 'Fulfilment manager',
-        caption: 'Fulfilment manager',
-        className: 'bg-primary/10 text-primary',
+    delivery_guy: {
+        icon: Truck,
+        label: 'Delivery Guy',
+        caption: 'Delivery',
+        className: 'bg-[#468FA5]/12 text-[#2E7389]',
     },
 } as const;
 
@@ -78,13 +77,9 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
     const chip =
         auth.user?.role === 'confirmation_agent' ||
         auth.user?.role === 'fulfilment_agent' ||
-        auth.user?.role === 'fulfilment_manager'
+        auth.user?.role === 'delivery_guy'
             ? ROLE_CHIPS[auth.user.role]
             : null;
-    // Platform staff on this shell (the fulfilment manager) carry the
-    // business switcher: on a phone it takes the room of the two small
-    // menus, which stay in the account menu's settings.
-    const staff = Boolean(auth.managedBusinesses);
 
     return (
         <>
@@ -143,16 +138,8 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
                                 </Link>
                             </Button>
                         )}
-                        <BusinessSwitcher />
-                        <div
-                            className={cn(
-                                'flex items-center gap-1',
-                                staff && 'hidden sm:flex',
-                            )}
-                        >
-                            <LanguageDropdown />
-                            <AppearanceDropdown />
-                        </div>
+                        <LanguageDropdown />
+                        <AppearanceDropdown />
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button
@@ -176,7 +163,7 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
                                             {chip ? t(chip.caption) : ''}
                                         </span>
                                     </span>
-                                    <ChevronDown className="hidden size-4 text-muted-foreground sm:block" />
+                                    <ChevronDown className="size-4 text-muted-foreground" />
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent className="w-56" align="end">
@@ -252,7 +239,7 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
                                     prefetch
                                     aria-current={active ? 'page' : undefined}
                                     className={cn(
-                                        'flex min-w-[76px] flex-1 flex-col items-center gap-1 px-1 pt-2.5 pb-2',
+                                        'flex min-w-[92px] flex-none flex-col items-center gap-1 px-1 pt-2.5 pb-2',
                                         active
                                             ? 'text-primary'
                                             : 'text-muted-foreground active:text-foreground',

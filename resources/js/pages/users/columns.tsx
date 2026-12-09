@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
     Banknote,
@@ -41,7 +42,8 @@ const statusBadgeClasses: Record<User['status'], string> = {
 /** What is on an agent's desk right now (see UserController::workload). */
 export type AgentWorkload =
     | { open: number; toCall: number; followUp: number }
-    | { toPrepare: number; returns: number };
+    | { toPrepare: number; returns: number }
+    | { toCollect: number; onRoad: number; cashOwed: number };
 
 /** The figure the Workload column sorts on. */
 function workloadTotal(workload: AgentWorkload | undefined): number {
@@ -53,7 +55,7 @@ function workloadTotal(workload: AgentWorkload | undefined): number {
         return workload.open;
     }
 
-    return workload.toPrepare;
+    return 'onRoad' in workload ? workload.onRoad : workload.toPrepare;
 }
 
 export function createColumns({
@@ -61,15 +63,26 @@ export function createColumns({
     getInitials,
     onEdit,
     onDelete,
+    role,
     workload = {},
 }: {
     t: Translator;
     getInitials: GetInitialsFn;
     onEdit: (user: User) => void;
     onDelete: (user: User) => void;
+    role?: User['role'];
     workload?: Record<number, AgentWorkload>;
 }): ColumnDef<User>[] {
-    return allColumns({ t, getInitials, onEdit, onDelete, workload });
+    const columns = allColumns({ t, getInitials, onEdit, onDelete, workload });
+
+    // A delivery guy has work and pay, but no store/product scope or targets.
+    if (role === 'delivery_guy') {
+        return columns.filter(
+            (column) => !['scope', 'targets'].includes(column.id ?? ''),
+        );
+    }
+
+    return columns;
 }
 
 function allColumns({
@@ -205,9 +218,14 @@ function allColumns({
                               toCall: load.toCall,
                               followUp: load.followUp,
                           })
-                        : t(':count returns to receive', {
-                              count: load.returns,
-                          });
+                        : 'onRoad' in load
+                          ? t(':count to collect · :cash MAD cash owed', {
+                                count: load.toCollect,
+                                cash: load.cashOwed.toFixed(0),
+                            })
+                          : t(':count returns to receive', {
+                                count: load.returns,
+                            });
 
                 return (
                     <div className="grid gap-0.5 whitespace-nowrap">
@@ -225,7 +243,9 @@ function allColumns({
                             <span className="text-muted-foreground">
                                 {'open' in load
                                     ? t('not confirmed')
-                                    : t('to prepare')}
+                                    : 'onRoad' in load
+                                      ? t('on the road')
+                                      : t('to prepare')}
                             </span>
                         </span>
                         <span className="text-xs text-muted-foreground">
@@ -468,6 +488,42 @@ function allColumns({
                                     >
                                         <Phone className="size-4 text-muted-foreground" />
                                         <span>{t('Copy phone')}</span>
+                                    </DropdownMenuItem>
+                                )}
+                                {user.role === 'delivery_guy' && (
+                                    <DropdownMenuItem
+                                        onSelect={() => {
+                                            const load = workload[user.id];
+                                            const owed =
+                                                load && 'cashOwed' in load
+                                                    ? load.cashOwed
+                                                    : 0;
+
+                                            if (
+                                                owed > 0 &&
+                                                window.confirm(
+                                                    t(
+                                                        'Mark :amount MAD received from :name?',
+                                                        {
+                                                            amount: owed.toFixed(
+                                                                2,
+                                                            ),
+                                                            name: user.name,
+                                                        },
+                                                    ),
+                                                )
+                                            ) {
+                                                router.post(
+                                                    `/users/${user.id}/cash-settlements`,
+                                                    {},
+                                                    { preserveScroll: true },
+                                                );
+                                            }
+                                        }}
+                                        className="cursor-pointer gap-2"
+                                    >
+                                        <Banknote className="size-4 text-muted-foreground" />
+                                        <span>{t('Settle cash')}</span>
                                     </DropdownMenuItem>
                                 )}
                                 <DropdownMenuSeparator />

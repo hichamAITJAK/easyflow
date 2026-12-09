@@ -36,7 +36,7 @@ export default function AuthCardLayout({
                 className="pointer-events-none absolute inset-x-0 -top-40 h-96 bg-[radial-gradient(ellipse_50%_100%_at_50%_0%,--alpha(var(--color-primary)/10%),transparent_70%)]"
             />
 
-            <div className="relative w-full max-w-sm motion-safe:animate-in motion-safe:duration-500 motion-safe:fade-in motion-safe:slide-in-from-bottom-2">
+            <div className="relative w-full max-w-sm motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-500">
                 <div className="mb-8 flex flex-col items-center gap-4">
                     <Link
                         href={home()}

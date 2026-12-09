@@ -14,7 +14,6 @@ use App\Models\OrderStatusEvent;
 use App\Models\Scopes\BusinessScope;
 use App\Models\User;
 use App\Services\Operations\Dashboard\DashboardMetrics;
-use App\Services\Operations\Dashboard\PlatformFinance;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -86,17 +85,10 @@ class DashboardController extends Controller
 
         $rows = $this->businessRows($businessIds, $since, $until);
 
-        // The Finance card's courier filter: one account of one business.
-        $finance = app(PlatformFinance::class);
-        $carriers = $finance->carrierOptions($businessIds, $names);
-        $carrier = $request->string('carrier')->toString();
-        $accountId = collect($carriers)->contains('value', $carrier) ? (int) substr($carrier, 4) : null;
-
         return [
             'filters' => [
                 'businesses' => $businesses,
                 'business' => $selected === null ? null : (string) $selected,
-                'carrier' => $accountId === null ? null : $carrier,
                 'period' => $period,
                 'date_from' => $period === 'custom' ? $since->toDateString() : null,
                 'date_to' => $period === 'custom' ? $until->toDateString() : null,
@@ -122,8 +114,6 @@ class DashboardController extends Controller
                 ])->values()->all(),
             ],
             'parcels' => $this->parcels($businessIds, $names, $rows, $since, $until),
-            'carriers' => $carriers,
-            'finance' => $finance->summary($businessIds, $accountId, $since, $until),
             'team' => $this->team($businessIds, $names, $since, $until),
         ];
     }

@@ -13,9 +13,7 @@ use App\Models\User;
 use App\Services\Operations\AccountManagers\AccountManagerService;
 use App\Services\Operations\Orders\OrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
@@ -88,45 +86,6 @@ test('the super admin creates an account manager with his businesses and pay', f
         ->and((float) $manager->accountManagerProfile->salary_amount)->toBe(4000.0)
         ->and($first->fresh()->account_manager_id)->toBe($manager->id)
         ->and((float) $second->fresh()->account_manager_commission)->toBe(5.5);
-});
-
-test('the manager form takes a photo like the Team form, and posts with no business rows', function () {
-    Storage::fake('public');
-    $owner = superAdmin();
-
-    $this->actingAs($owner)->get(route('super-admin.account-managers.create'))
-        ->assertInertia(fn ($page) => $page->has('avatarOptions'));
-
-    // A plain form posts no `businesses` key once every row is removed.
-    $this->actingAs($owner)->post(route('super-admin.account-managers.store'), [
-        'name' => 'Photo Manager',
-        'email' => 'photo@example.com',
-        'password' => 'Password123!',
-        'password_confirmation' => 'Password123!',
-        'status' => 'active',
-        'payment_mode' => 'salary',
-        'salary_amount' => '4000',
-        'salary_period' => 'monthly',
-        'avatar' => UploadedFile::fake()->image('me.png'),
-    ])->assertSessionHasNoErrors();
-
-    $manager = User::where('email', 'photo@example.com')->firstOrFail();
-    $path = $manager->getRawOriginal('avatar');
-    expect($path)->toStartWith('avatars/');
-    Storage::disk('public')->assertExists($path);
-
-    $this->actingAs($owner)->patch(route('super-admin.account-managers.update', $manager), [
-        'name' => 'Photo Manager',
-        'email' => 'photo@example.com',
-        'status' => 'active',
-        'payment_mode' => 'salary',
-        'salary_amount' => '4000',
-        'salary_period' => 'monthly',
-        'remove_avatar' => '1',
-    ])->assertSessionHasNoErrors();
-
-    expect($manager->fresh()->getRawOriginal('avatar'))->toBeNull();
-    Storage::disk('public')->assertMissing($path);
 });
 
 test('a business that already has an account manager cannot be given to another', function () {

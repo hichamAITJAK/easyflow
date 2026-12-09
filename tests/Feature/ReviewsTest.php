@@ -166,17 +166,14 @@ test('reviews and their files belong to one business', function () {
     $this->get(route('reviews.files.show', $file))->assertRedirect(route('login'));
 });
 
-test('only confirmers and the platform staff reach the reviews, never the business admin', function () {
+test('only confirmers and admins reach the reviews', function () {
     $admin = makeBusinessUser();
     $product = reviewProduct($admin->business_id);
 
-    $this->actingAs(superAdminIn($admin->business_id))->get(route('reviews.index'))->assertOk();
+    $this->actingAs($admin)->get(route('reviews.index'))->assertOk();
     $this->actingAs(confirmer($admin->business_id))->get(route('reviews.index'))->assertOk();
 
-    $this->actingAs($admin)->get(route('reviews.index'))->assertForbidden();
-    $this->actingAs($admin)->postJson(route('reviews.store'), ['product_id' => $product->id, 'kind' => 'text', 'text' => 'x'])->assertForbidden();
-
-    foreach ([UserRole::FULFILMENT_AGENT] as $role) {
+    foreach ([UserRole::FULFILMENT_AGENT, UserRole::DELIVERY_GUY] as $role) {
         $other = makeBusinessUser(['role' => $role, 'business_id' => $admin->business_id]);
 
         $this->actingAs($other)->get(route('reviews.index'))->assertForbidden();
@@ -186,11 +183,10 @@ test('only confirmers and the platform staff reach the reviews, never the busine
 
 test('deleting a review deletes its files, and a confirmer may do it', function () {
     $admin = makeBusinessUser();
-    $owner = superAdminIn($admin->business_id);
     $agent = confirmer($admin->business_id);
     $product = reviewProduct($admin->business_id);
 
-    $this->actingAs($owner)->post(route('reviews.store'), [
+    $this->actingAs($admin)->post(route('reviews.store'), [
         'product_id' => $product->id,
         'kind' => 'screenshot',
         'files' => [UploadedFile::fake()->image('chat.jpg')],
@@ -199,7 +195,7 @@ test('deleting a review deletes its files, and a confirmer may do it', function 
     $review = Review::withoutGlobalScopes()->firstOrFail();
     $path = ReviewFile::firstOrFail()->path;
 
-    // Added by the super admin, deleted by an agent: both may add and delete.
+    // Added by the admin, deleted by an agent: both may add and delete.
     $this->actingAs($agent)->delete(route('reviews.destroy', $review))->assertRedirect();
 
     expect(Review::withoutGlobalScopes()->count())->toBe(0)
@@ -298,8 +294,10 @@ test('a confirmer adds reviews only to the products of the stores assigned to hi
 
     $save($inOther->id, ['order_id' => $order->id])->assertCreated();
 
-    // The super admin, working in the business, has every store.
-    $this->actingAs(superAdminIn($agent->business_id))->get(route('reviews.index'))
+    // An admin has every store.
+    $admin = makeBusinessUser(['business_id' => $agent->business_id]);
+
+    $this->actingAs($admin)->get(route('reviews.index'))
         ->assertInertia(fn ($page) => $page
             ->where('reviewStores', fn ($stores) => count($stores) === 2)
             ->where('products', fn ($products) => collect($products)->every(fn ($product) => $product['can_review'] === true)));

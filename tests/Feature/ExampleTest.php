@@ -1,5 +1,7 @@
 <?php
 
-it('sends the home page on to the dashboard', function () {
-    $this->get('/')->assertRedirect(route('dashboard'));
+it('returns a successful response', function () {
+    $response = $this->get('/');
+
+    $response->assertStatus(200);
 });

@@ -5,7 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -47,9 +46,6 @@ class Message extends Model
 
     public const MAX_LENGTH = 4000;
 
-    /** The emojis a message can be reacted with, one per person. */
-    public const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-
     /**
      * @return array<string, string>
      */
@@ -83,14 +79,6 @@ class Message extends Model
     public function replyTo(): BelongsTo
     {
         return $this->belongsTo(self::class, 'reply_to_id');
-    }
-
-    /**
-     * @return HasMany<MessageReaction, $this>
-     */
-    public function reactions(): HasMany
-    {
-        return $this->hasMany(MessageReaction::class);
     }
 
     /**

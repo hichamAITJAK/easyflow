@@ -1,23 +1,18 @@
 import { Link } from '@inertiajs/react';
 import {
-    Banknote,
     Briefcase,
     Building2,
-    Calculator,
     LayoutDashboard,
     MessagesSquare,
-    PackageSearch,
     ShieldCheck,
     Store,
     Truck,
-    Warehouse,
 } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { AppShell } from '@/components/app-shell';
 import { AppearanceDropdown } from '@/components/appearance-dropdown';
 import { LanguageDropdown } from '@/components/language-dropdown';
-import { BusinessSwitcher } from '@/components/manager/business-switcher';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import { Badge } from '@/components/ui/badge';
@@ -31,18 +26,11 @@ import {
 } from '@/components/ui/sidebar';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import {
-    cashTracking,
-    dashboard,
-    messages,
-    profitCalculator,
-} from '@/routes/super-admin';
+import { dashboard, messages } from '@/routes/super-admin';
 import { index as accountManagersIndex } from '@/routes/super-admin/account-managers';
 import { index as businessesIndex } from '@/routes/super-admin/businesses';
 import { index as couriersIndex } from '@/routes/super-admin/couriers';
-import { index as fulfilmentManagersIndex } from '@/routes/super-admin/fulfilment-managers';
 import { index as platformsIndex } from '@/routes/super-admin/platforms';
-import { index as researchIndex } from '@/routes/super-admin/research';
 import type { NavItem } from '@/types';
 
 const navItems: NavItem[] = [
@@ -53,60 +41,38 @@ const navItems: NavItem[] = [
     },
     {
         title: 'Businesses',
-        group: 'Sales',
         href: businessesIndex(),
         icon: Building2,
     },
     {
-        title: 'Product research',
-        group: 'Catalog',
-        href: researchIndex(),
-        icon: PackageSearch,
-        badge: 'research',
+        title: 'Account managers',
+        href: accountManagersIndex(),
+        icon: Briefcase,
     },
     {
         title: 'Messages',
-        group: 'Team',
         href: messages(),
         icon: MessagesSquare,
         badge: 'messages-all',
     },
     {
-        title: 'Account managers',
-        group: 'Team',
-        href: accountManagersIndex(),
-        icon: Briefcase,
-    },
-    {
-        title: 'Fulfilment managers',
-        group: 'Team',
-        href: fulfilmentManagersIndex(),
-        icon: Warehouse,
-    },
-    {
-        title: 'Cash tracking',
-        group: 'Finance',
-        href: cashTracking(),
-        icon: Banknote,
-    },
-    {
-        title: 'Profit calculator',
-        group: 'Finance',
-        href: profitCalculator(),
-        icon: Calculator,
-    },
-    {
         title: 'Platforms',
-        group: 'Setup',
         href: platformsIndex(),
         icon: Store,
     },
     {
-        title: 'Delivery couriers',
-        group: 'Setup',
+        title: 'Couriers',
         href: couriersIndex(),
         icon: Truck,
     },
+    // Queue is hidden from the nav for now, not removed: the route and page
+    // still exist at /super-admin/queue. Restore by uncommenting and
+    // re-adding the `queueIndex` and `ListChecks` imports.
+    // {
+    //     title: 'Queue',
+    //     href: queueIndex(),
+    //     icon: ListChecks,
+    // },
 ];
 
 function SuperAdminSidebar() {
@@ -169,9 +135,6 @@ export default function SuperAdminLayout({
                         <ShieldCheck className="size-3" />
                         {t('Super Admin')}
                     </Badge>
-
-                    {/* Opening a business sends him into it as its admin. */}
-                    <BusinessSwitcher />
 
                     <div className="ml-auto flex items-center gap-1">
                         <LanguageDropdown />

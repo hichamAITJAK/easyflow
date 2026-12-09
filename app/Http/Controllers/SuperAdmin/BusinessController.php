@@ -113,18 +113,6 @@ class BusinessController extends Controller
     }
 
     /**
-     * Open a business: the super admin works in it as its admin (with the
-     * section the admin no longer has: reviews) until he opens
-     * another one or comes back to a platform page.
-     */
-    public function open(Request $request, Business $business): RedirectResponse
-    {
-        $request->user()->forceFill(['active_business_id' => $business->id])->save();
-
-        return to_route('dashboard');
-    }
-
-    /**
      * Show the form for editing a business's identity.
      */
     public function edit(Business $business): Response
@@ -188,9 +176,7 @@ class BusinessController extends Controller
      */
     public function resetUserPassword(Request $request, Business $business, User $user): RedirectResponse
     {
-        // The stored column, not the accessor: only real members of the
-        // business, never platform staff who have it open.
-        abort_unless((int) $user->getRawOriginal('business_id') === $business->id, 404);
+        abort_unless($user->business_id === $business->id, 404);
 
         $data = $request->validate([
             'password' => ['required', 'string', Password::default(), 'confirmed'],

@@ -35,11 +35,14 @@ import type { DeliveryAccount, Order, Paginated, ParcelFilters } from '@/types';
 import { createColumns } from './columns';
 
 const NONE = '__none__';
+/** The courier filter's entry for the business's own delivery guys. */
+const OWN_DELIVERY = 'own';
 
 const FILTER_KEYS: (keyof ParcelFilters)[] = [
     'search',
     'delivery_status',
     'delivery_account_ids',
+    'own_delivery',
     'date_from',
     'date_to',
 ];
@@ -48,19 +51,25 @@ export default function ParcelsIndex({
     parcels,
     filters,
     deliveryAccounts,
+    hasOwnDelivery,
 }: {
     parcels: Paginated<Order>;
     filters: ParcelFilters;
     deliveryAccounts: DeliveryAccount[];
+    /** The business has delivery guys of its own. */
+    hasOwnDelivery: boolean;
 }) {
     const { t } = useTranslation();
 
     const { draft, updateFilters, resetFilters, hasActiveFilters } =
         useTableFilters(parcelsIndex().url, filters, FILTER_KEYS);
 
-    const selectedCouriers = draft.delivery_account_ids
-        ? draft.delivery_account_ids.split(',')
-        : [];
+    const selectedCouriers = [
+        ...(draft.delivery_account_ids
+            ? draft.delivery_account_ids.split(',')
+            : []),
+        ...(draft.own_delivery ? [OWN_DELIVERY] : []),
+    ];
 
     const [search, setSearch] = useState(filters.search ?? '');
     const debouncedSearch = useDebouncedValue(search, 300);
@@ -162,21 +171,40 @@ export default function ParcelsIndex({
                             <MultiCombobox
                                 id="parcels-courier-filter"
                                 className="w-56"
-                                options={deliveryAccounts.map((account) => ({
-                                    value: String(account.id),
-                                    label: account.courier?.name
-                                        ? `${account.courier.name} — ${account.label}`
-                                        : account.label,
-                                }))}
+                                options={[
+                                    ...deliveryAccounts.map((account) => ({
+                                        value: String(account.id),
+                                        label: account.courier?.name
+                                            ? `${account.courier.name} — ${account.label}`
+                                            : account.label,
+                                    })),
+                                    ...(hasOwnDelivery
+                                        ? [
+                                              {
+                                                  value: OWN_DELIVERY,
+                                                  label: t('Own delivery'),
+                                              },
+                                          ]
+                                        : []),
+                                ]}
                                 value={selectedCouriers}
-                                onChange={(next) =>
+                                onChange={(next) => {
+                                    const accounts = next.filter(
+                                        (value) => value !== OWN_DELIVERY,
+                                    );
+
                                     updateFilters({
                                         delivery_account_ids:
-                                            next.length > 0
-                                                ? next.join(',')
+                                            accounts.length > 0
+                                                ? accounts.join(',')
                                                 : undefined,
-                                    })
-                                }
+                                        own_delivery: next.includes(
+                                            OWN_DELIVERY,
+                                        )
+                                            ? '1'
+                                            : undefined,
+                                    });
+                                }}
                                 placeholder={t('All couriers')}
                                 searchPlaceholder="Search couriers…"
                                 emptyMessage={t('No couriers found.')}

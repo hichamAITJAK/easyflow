@@ -12,11 +12,9 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
- * Everything about account managers and fulfilment managers that is not a
- * screen: which businesses each one holds, which one he has open, and the
- * ledger of what the platform owes him. Both roles work the same way,
- * each on his own pair of businesses columns (UserRole::portfolioColumns),
- * and share the profile and ledger tables.
+ * Everything about account managers that is not a screen: which
+ * businesses each one holds, which one he has open, and the ledger of
+ * what the platform owes him.
  */
 class AccountManagerService
 {
@@ -29,26 +27,26 @@ class AccountManagerService
      */
     public function assign(User $manager, array $commissions): void
     {
-        [$holder, $rate] = $this->columns($manager);
+        $this->assertManager($manager);
 
-        DB::transaction(function () use ($manager, $commissions, $holder, $rate) {
+        DB::transaction(function () use ($manager, $commissions) {
             $taken = Business::whereIn('id', array_keys($commissions))
-                ->whereNotNull($holder)
-                ->where($holder, '!=', $manager->id)
+                ->whereNotNull('account_manager_id')
+                ->where('account_manager_id', '!=', $manager->id)
                 ->pluck('name');
 
             if ($taken->isNotEmpty()) {
-                throw new InvalidArgumentException(self::takenMessage($manager->role, $taken->first()));
+                throw new InvalidArgumentException(__(':business already has an account manager.', ['business' => $taken->first()]));
             }
 
-            Business::where($holder, $manager->id)
+            Business::where('account_manager_id', $manager->id)
                 ->whereNotIn('id', array_keys($commissions))
-                ->update([$holder => null, $rate => null]);
+                ->update(['account_manager_id' => null, 'account_manager_commission' => null]);
 
             foreach ($commissions as $businessId => $commission) {
                 Business::whereKey($businessId)->update([
-                    $holder => $manager->id,
-                    $rate => $commission,
+                    'account_manager_id' => $manager->id,
+                    'account_manager_commission' => $commission,
                 ]);
             }
 
@@ -64,9 +62,9 @@ class AccountManagerService
      */
     public function open(User $manager, Business $business): void
     {
-        [$holder] = $this->columns($manager);
+        $this->assertManager($manager);
 
-        if ((int) $business->getAttribute($holder) !== $manager->id) {
+        if ($business->account_manager_id !== $manager->id) {
             throw new InvalidArgumentException(__('This business is not assigned to you.'));
         }
 
@@ -79,22 +77,19 @@ class AccountManagerService
      */
     public function holdsActiveBusiness(User $manager): bool
     {
-        $columns = $manager->role->portfolioColumns();
-
-        return $columns !== null
-            && $manager->active_business_id !== null
+        return $manager->active_business_id !== null
             && Business::whereKey($manager->active_business_id)
-                ->where($columns[0], $manager->id)
+                ->where('account_manager_id', $manager->id)
                 ->exists();
     }
 
     /**
-     * An order was delivered: its business's account manager and its
-     * fulfilment manager each earn their own rate there, once. Never for
-     * a test order, never without a manager or a rate, never when he is
-     * paid a salary only. The rate of that day is written down, so a later
-     * change touches future orders only, and a business moved to another
-     * manager leaves the first what he earned.
+     * An order was delivered: its business's account manager earns that
+     * business's rate, once. Never for a test order, never without a
+     * manager or a rate, never when he is paid a salary only. The rate of
+     * that day is written down, so a later change touches future orders
+     * only, and a business moved to another manager leaves the first what
+     * he earned.
      */
     public function payOnDelivered(Order $order): void
     {
@@ -102,47 +97,36 @@ class AccountManagerService
             return;
         }
 
-        $business = Business::find($order->business_id);
+        $business = Business::find($order->business_id, ['id', 'account_manager_id', 'account_manager_commission']);
+        $amount = (float) ($business?->account_manager_commission ?? 0);
 
-        if ($business === null) {
+        if ($business === null || $business->account_manager_id === null || $amount <= 0) {
             return;
         }
 
-        foreach ([UserRole::ACCOUNT_MANAGER, UserRole::FULFILMENT_MANAGER] as $role) {
-            [$holder, $rate] = $role->portfolioColumns() ?? ['', ''];
-            $managerId = $business->getAttribute($holder);
-            $amount = (float) ($business->getAttribute($rate) ?? 0);
+        $manager = User::withoutGlobalScope(BusinessScope::class)
+            ->with('accountManagerProfile')
+            ->find($business->account_manager_id);
 
-            if ($managerId === null || $amount <= 0) {
-                continue;
-            }
-
-            $manager = User::withoutGlobalScope(BusinessScope::class)
-                ->with('accountManagerProfile')
-                ->where('role', $role)
-                ->whereKey((int) $managerId)
-                ->first();
-
-            if ($manager === null || $manager->accountManagerProfile?->payment_mode->paysCommission() !== true) {
-                continue;
-            }
-
-            DB::transaction(function () use ($order, $business, $manager, $amount) {
-                // Already holding a commission on this order (delivered
-                // twice by a courier's repeated report): nothing more.
-                if ($this->heldOn($order->id, $manager->id) > 0) {
-                    return;
-                }
-
-                AccountManagerLedgerEntry::create([
-                    'account_manager_id' => $manager->id,
-                    'business_id' => $business->id,
-                    'order_id' => $order->id,
-                    'entry_type' => AccountManagerLedgerEntry::COMMISSION,
-                    'amount' => $amount,
-                ]);
-            });
+        if ($manager === null || $manager->accountManagerProfile?->payment_mode->paysCommission() !== true) {
+            return;
         }
+
+        DB::transaction(function () use ($order, $business, $manager, $amount) {
+            // Already holding a commission on this order (delivered twice
+            // by a courier's repeated report): nothing more to pay.
+            if ($this->heldOn($order->id) > 0) {
+                return;
+            }
+
+            AccountManagerLedgerEntry::create([
+                'account_manager_id' => $manager->id,
+                'business_id' => $business->id,
+                'order_id' => $order->id,
+                'entry_type' => AccountManagerLedgerEntry::COMMISSION,
+                'amount' => $amount,
+            ]);
+        });
     }
 
     /**
@@ -217,34 +201,16 @@ class AccountManagerService
         ]);
     }
 
-    /** Net commission one manager currently holds on one order. */
-    private function heldOn(int $orderId, int $managerId): float
+    /** Net commission currently held on one order, across managers. */
+    private function heldOn(int $orderId): float
     {
-        return (float) AccountManagerLedgerEntry::where('order_id', $orderId)
-            ->where('account_manager_id', $managerId)
-            ->sum('amount');
-    }
-
-    /**
-     * "X already has an account manager." or "... a fulfilment manager."
-     */
-    public static function takenMessage(UserRole $role, string $business): string
-    {
-        return $role === UserRole::FULFILMENT_MANAGER
-            ? __(':business already has a fulfilment manager.', ['business' => $business])
-            : __(':business already has an account manager.', ['business' => $business]);
-    }
-
-    /**
-     * @return array{0: string, 1: string}
-     */
-    private function columns(User $user): array
-    {
-        return $user->role->portfolioColumns() ?? throw new InvalidArgumentException('Not a manager.');
+        return (float) AccountManagerLedgerEntry::where('order_id', $orderId)->sum('amount');
     }
 
     private function assertManager(User $user): void
     {
-        $this->columns($user);
+        if ($user->role !== UserRole::ACCOUNT_MANAGER) {
+            throw new InvalidArgumentException('Not an account manager.');
+        }
     }
 }

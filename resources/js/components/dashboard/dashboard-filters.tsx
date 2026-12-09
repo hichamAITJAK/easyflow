@@ -24,11 +24,11 @@ export type SimpleOption = { id: number; name: string };
 /** A platform (Shopify…) or a manual channel (WhatsApp…) orders come from. */
 export type SourceOption = { value: string; label: string };
 
-/** A courier account (`acc:<id>`). */
+/** A courier account (`acc:<id>`) or a delivery guy (`guy:<id>`). */
 export type CarrierOption = {
     value: string;
     label: string;
-    kind: 'account';
+    kind: 'account' | 'guy';
 };
 
 const ALL_SOURCES = 'all';

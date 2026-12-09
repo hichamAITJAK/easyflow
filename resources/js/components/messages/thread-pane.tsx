@@ -69,8 +69,6 @@ export function ThreadPane({
     onDiscard,
     onEdit,
     onRemove,
-    onReact,
-    reactionChoices,
     editTimeLeft,
 }: {
     thread: ThreadState;
@@ -85,12 +83,6 @@ export function ThreadPane({
     onDiscard: (key: string) => void;
     onEdit: (id: number, body: string) => Promise<void>;
     onRemove: (id: number) => Promise<void>;
-    onReact: (
-        message: ChatMessage,
-        emoji: string,
-        you: string,
-    ) => Promise<void>;
-    reactionChoices: string[];
     editTimeLeft: (id: number) => number;
 }) {
     const { t, locale } = useTranslation();
@@ -537,20 +529,6 @@ export function ThreadPane({
                                             onEdit(message.id, text)
                                         }
                                         onDelete={() => setDeleting(message)}
-                                        reactionChoices={reactionChoices}
-                                        onReact={(emoji) => {
-                                            onReact(
-                                                message,
-                                                emoji,
-                                                t('You'),
-                                            ).catch(() =>
-                                                toast.error(
-                                                    t(
-                                                        'The reaction was not saved. Try again.',
-                                                    ),
-                                                ),
-                                            );
-                                        }}
                                         onOpenPhoto={() =>
                                             setPhotoIndex(
                                                 photos.findIndex(

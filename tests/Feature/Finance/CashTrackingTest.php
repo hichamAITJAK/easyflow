@@ -4,7 +4,9 @@ use App\Enums\OrderDeliveryStatus;
 use App\Enums\UserRole;
 use App\Models\CourierSettlement;
 use App\Models\DeliveryAccount;
+use App\Models\DeliveryCashSettlement;
 use App\Models\DeliveryCourrier;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -15,10 +17,11 @@ test('agents cannot open cash tracking', function () {
     $this->actingAs($agent)->get(route('finance.cash.index'))->assertForbidden();
 });
 
-test('cash tracking lists courier accounts with period figures and the running balance', function () {
+test('cash tracking lists couriers and delivery guys with period figures and the running balance', function () {
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
     $courier = DeliveryCourrier::factory()->create(['name' => 'OzonExpress']);
     $account = DeliveryAccount::factory()->create(['business_id' => $admin->business_id, 'courier_id' => $courier->id, 'label' => 'Casa account']);
+    $guy = User::factory()->create(['business_id' => $admin->business_id, 'role' => UserRole::DELIVERY_GUY, 'name' => 'Hamza']);
 
     // Courier: 3 parcels shipped this week — one delivered (300 − 30),
     // one returned, one still on its way.
@@ -29,6 +32,20 @@ test('cash tracking lists courier accounts with period figures and the running b
     makeOrder($admin->business_id, ['delivery_account_id' => $account->id, 'shipped_at' => now()->subDays(40), 'delivery_status' => OrderDeliveryStatus::DELIVERED, 'total_amount' => 100, 'delivery_cost' => 10]);
     // A test order never counts.
     makeOrder($admin->business_id, ['delivery_account_id' => $account->id, 'shipped_at' => now()->subDay(), 'delivery_status' => OrderDeliveryStatus::DELIVERED, 'total_amount' => 999, 'is_test' => true]);
+
+    // Delivery guy: one delivered (200 − 20) not handed over, plus a
+    // hand-over that came up 15 short.
+    makeOrder($admin->business_id, ['delivery_guy_id' => $guy->id, 'shipped_at' => now()->subDay(), 'delivery_status' => OrderDeliveryStatus::DELIVERED, 'total_amount' => 200, 'delivery_cost' => 20]);
+    DeliveryCashSettlement::create([
+        'business_id' => $admin->business_id,
+        'user_id' => $guy->id,
+        'settled_by_user_id' => $admin->id,
+        'amount' => 500,
+        'received_amount' => 485,
+        'difference_amount' => -15,
+        'balance_after' => 15,
+        'parcels_count' => 3,
+    ]);
 
     $this->actingAs($admin)
         ->get(route('finance.cash.index', ['period' => '7d']))
@@ -47,7 +64,13 @@ test('cash tracking lists courier accounts with period figures and the running b
             ->where('couriers.0.stillOwedMad', 360)
             ->where('couriers.0.unsettledParcels', 2)
             ->where('couriers.0.lastSettlement', null)
-            ->missing('deliveryGuys')
+            ->where('deliveryGuys.0.name', 'Hamza')
+            ->where('deliveryGuys.0.shipped', 1)
+            ->where('deliveryGuys.0.delivered', 1)
+            ->where('deliveryGuys.0.collectedMad', 200)
+            ->where('deliveryGuys.0.stillOwedMad', 195)
+            ->where('deliveryGuys.0.lastSettlement.status', 'short')
+            ->where('deliveryGuys.0.lastSettlement.differenceMad', -15)
             ->etc());
 });
 
@@ -83,57 +106,9 @@ test('another business never sees your carriers', function () {
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
     $stranger = makeBusinessUser(['role' => UserRole::ADMIN]);
     DeliveryAccount::factory()->create(['business_id' => $stranger->business_id]);
+    User::factory()->create(['business_id' => $stranger->business_id, 'role' => UserRole::DELIVERY_GUY]);
 
     $this->actingAs($admin)
         ->get(route('finance.cash.index'))
-        ->assertInertia(fn ($page) => $page->has('couriers', 0));
-});
-
-// ------------------------------------------------------------ super admin
-
-test('the super admin sees every business courier account, each naming its business', function () {
-    $acme = makeBusinessUser(['role' => UserRole::ADMIN]);
-    $zeta = makeBusinessUser(['role' => UserRole::ADMIN]);
-    $acme->business->update(['name' => 'Acme']);
-    $zeta->business->update(['name' => 'Zeta']);
-    $courier = DeliveryCourrier::factory()->create(['name' => 'Sendit']);
-    $acmeAccount = DeliveryAccount::factory()->create(['business_id' => $acme->business_id, 'courier_id' => $courier->id, 'label' => 'Acme Sendit']);
-    $zetaAccount = DeliveryAccount::factory()->create(['business_id' => $zeta->business_id, 'courier_id' => $courier->id, 'label' => 'Zeta Sendit']);
-
-    makeOrder($acme->business_id, ['delivery_account_id' => $acmeAccount->id, 'shipped_at' => now()->subDay(), 'delivery_status' => OrderDeliveryStatus::DELIVERED, 'total_amount' => 300, 'delivery_cost' => 30]);
-    makeOrder($zeta->business_id, ['delivery_account_id' => $zetaAccount->id, 'shipped_at' => now()->subDay(), 'delivery_status' => OrderDeliveryStatus::DELIVERED, 'total_amount' => 100, 'delivery_cost' => 20]);
-
-    $this->actingAs(superAdmin())
-        ->get(route('super-admin.cash-tracking'))
-        ->assertOk()
-        ->assertInertia(fn ($page) => $page
-            ->component('super-admin/cash-tracking/index')
-            ->has('businesses', 2)
-            ->has('couriers', 2)
-            ->where('couriers.0.name', 'Acme Sendit')
-            ->where('couriers.0.business.name', 'Acme')
-            ->where('couriers.0.stillOwedMad', 270)
-            ->where('couriers.1.business.name', 'Zeta')
-            ->where('couriers.1.stillOwedMad', 80)
-            ->etc());
-
-    // Narrowed to one business.
-    $this->actingAs(superAdmin())
-        ->get(route('super-admin.cash-tracking', ['business' => $zeta->business_id]))
-        ->assertInertia(fn ($page) => $page
-            ->has('couriers', 1)
-            ->where('couriers.0.name', 'Zeta Sendit')
-            ->where('filters.business', (string) $zeta->business_id)
-            ->etc());
-});
-
-test('only the super admin opens the platform cash tracking and profit calculator', function () {
-    $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
-
-    $this->actingAs($admin)->get(route('super-admin.cash-tracking'))->assertForbidden();
-    $this->actingAs($admin)->get(route('super-admin.profit-calculator'))->assertForbidden();
-
-    $this->actingAs(superAdmin())->get(route('super-admin.profit-calculator'))
-        ->assertOk()
-        ->assertInertia(fn ($page) => $page->component('super-admin/profit-calculator/index'));
+        ->assertInertia(fn ($page) => $page->has('couriers', 0)->has('deliveryGuys', 0));
 });

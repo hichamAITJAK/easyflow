@@ -29,7 +29,7 @@ export function IdentityFields({
     isEditing,
     errors,
 }: {
-    user?: Pick<User, 'name' | 'email' | 'phone' | 'status'> | null;
+    user?: User | null;
     isEditing: boolean;
     errors: Partial<
         Record<

@@ -86,28 +86,6 @@ class Business extends Model
     }
 
     /**
-     * The platform's fulfilment manager for this business, if any: he
-     * runs its warehouse and its fulfilment agents.
-     *
-     * @return BelongsTo<User, $this>
-     */
-    public function fulfilmentManager(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'fulfilment_manager_id');
-    }
-
-    /**
-     * The business's logins (couriers, stores, banks...), kept by the
-     * super admin for the account manager.
-     *
-     * @return HasMany<BusinessAccess, $this>
-     */
-    public function accesses(): HasMany
-    {
-        return $this->hasMany(BusinessAccess::class);
-    }
-
-    /**
      * Get the stores connected by this business.
      *
      * @return HasMany<Store, $this>

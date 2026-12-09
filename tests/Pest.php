@@ -82,15 +82,6 @@ function superAdmin(array $overrides = []): User
 }
 
 /**
- * A super admin working inside the given business, as its admin (the
- * business he opened from the switcher).
- */
-function superAdminIn(int $businessId): User
-{
-    return superAdmin(['active_business_id' => $businessId]);
-}
-
-/**
  * Create a store for the given business, attached to a fresh platform.
  */
 function makeStore(int $businessId, array $overrides = []): Store
