@@ -8,8 +8,8 @@ test('pre-pickup and informational Coliix statuses map to null', function (strin
 
     expect($service->mapDeliveryStatus($status))->toBeNull();
 })->with([
-    'Nouveau Colis', 'Attente De Ramassage', 'Programmé',
-    'Client intéressé', 'Client pas intéressé', 'CLIENT PAS COMMENDE',
+    'Nouveau Colis', 'Attente De Ramassage',
+    'Client intéressé', 'CLIENT PAS COMMENDE',
     'Confirmer par le livreur', 'En cours', 'Boite Vocal',
     'Relancé nouveau client',
 ]);
@@ -34,6 +34,7 @@ test('no-answer / unreachable Coliix statuses map to DELIVERY_ATTEMPT_FAILED', f
 })->with([
     'Pas de réponse', 'Deuxième Appel Pas Réponse', 'Troisième Appel Pas Réponse',
     'Numero_Erroné', 'Injoignable', 'Hors-zone', 'Attende de relancer',
+    'Client pas intéressé',
 ]);
 
 test('the remaining Coliix statuses map one-to-one onto our terminal statuses', function (string $status, OrderDeliveryStatus $expected) {
@@ -43,6 +44,7 @@ test('the remaining Coliix statuses map one-to-one onto our terminal statuses', 
 })->with([
     ['Mise en distribution', OrderDeliveryStatus::OUT_FOR_DELIVERY],
     ['Reporté', OrderDeliveryStatus::POSTPONED],
+    ['Programmé', OrderDeliveryStatus::POSTPONED],
     ['Refusé', OrderDeliveryStatus::REFUSED],
     ['Livré', OrderDeliveryStatus::DELIVERED],
     ['Retourné', OrderDeliveryStatus::RETURNED_IN_TRANSIT],
