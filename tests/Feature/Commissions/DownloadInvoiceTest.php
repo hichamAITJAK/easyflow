@@ -76,12 +76,12 @@ test('a confirmation agent cannot download an invoice', function () {
         ->assertForbidden();
 });
 
-test('an agent or editor downloads their own invoice', function () {
+test('a delivery guy downloads their own invoice', function () {
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
-    $editor = makeBusinessUser(['role' => UserRole::CREATIVES_EDITOR, 'business_id' => $admin->business_id]);
-    $invoice = makeInvoiceWithEntries($admin->business_id, $editor->id);
+    $driver = makeBusinessUser(['role' => UserRole::DELIVERY_GUY, 'business_id' => $admin->business_id]);
+    $invoice = makeInvoiceWithEntries($admin->business_id, $driver->id);
 
-    $this->actingAs($editor)
+    $this->actingAs($driver)
         ->get(route('commission-entries.invoices.download', $invoice))
         ->assertOk()
         ->assertHeader('content-type', 'application/pdf');

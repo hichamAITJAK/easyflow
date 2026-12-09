@@ -39,13 +39,6 @@ const statusBadgeClasses: Record<User['status'], string> = {
     disabled: 'bg-muted text-muted-foreground border-border',
 };
 
-/**
- * Columns that only mean something for agents: a creatives editor has no
- * pay rule, store scope or confirmation targets, so their table shows
- * identity, status, last login and actions only.
- */
-const AGENT_ONLY_COLUMNS = ['workload', 'compensation', 'scope', 'targets'];
-
 /** What is on an agent's desk right now (see UserController::workload). */
 export type AgentWorkload =
     | { open: number; toCall: number; followUp: number }
@@ -81,12 +74,6 @@ export function createColumns({
     workload?: Record<number, AgentWorkload>;
 }): ColumnDef<User>[] {
     const columns = allColumns({ t, getInitials, onEdit, onDelete, workload });
-
-    if (role === 'creatives_editor') {
-        return columns.filter(
-            (column) => !AGENT_ONLY_COLUMNS.includes(column.id ?? ''),
-        );
-    }
 
     // A delivery guy has work and pay, but no store/product scope or targets.
     if (role === 'delivery_guy') {
@@ -477,11 +464,7 @@ function allColumns({
                                     className="cursor-pointer gap-2 font-medium"
                                 >
                                     <Pencil className="size-4 text-muted-foreground" />
-                                    <span>
-                                        {user.role === 'creatives_editor'
-                                            ? t('Edit editor')
-                                            : t('Edit agent')}
-                                    </span>
+                                    <span>{t('Edit agent')}</span>
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
                                     onSelect={() =>

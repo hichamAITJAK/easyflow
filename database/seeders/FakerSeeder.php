@@ -4,8 +4,6 @@ namespace Database\Seeders;
 
 use App\Enums\BusinessStatus;
 use App\Enums\CommissionPaymentMode;
-use App\Enums\ContentRequestStatus;
-use App\Enums\CreativeProductStatus;
 use App\Enums\DeliveryAccountStatus;
 use App\Enums\EcomPlatform;
 use App\Enums\OrderCancelReason;
@@ -19,10 +17,7 @@ use App\Models\AgentScope;
 use App\Models\Business;
 use App\Models\CommissionLedgerEntry;
 use App\Models\CommissionRule;
-use App\Models\ContentRequest;
-use App\Models\ContentRequestItem;
 use App\Models\CourierSettlement;
-use App\Models\CreativeProduct;
 use App\Models\Customer;
 use App\Models\CustomerBlacklistEntry;
 use App\Models\DailyStatsReason;
@@ -63,7 +58,7 @@ use Illuminate\Support\Str;
  * delivery guys, and only recent orders are still in progress.
  *
  * Two businesses, each with its own team, catalogue, customers, orders,
- * money and creatives (see businesses()):
+ * and money (see businesses()):
  *  - EasyFlow: five connected platform stores plus the manual channels;
  *  - Souk Lbaraka: two manual stores only — no online shop, every order
  *    typed in from WhatsApp, Instagram, Facebook, TikTok or a phone call.
@@ -86,9 +81,6 @@ class FakerSeeder extends Seeder
 
     /** @var array<int, float> delivery guy id => his pay per delivered parcel */
     private array $deliveryGuyRates = [];
-
-    /** @var list<User> */
-    private array $creativesEditors = [];
 
     /** @var array<int, Store> */
     private array $stores = [];
@@ -165,7 +157,6 @@ class FakerSeeder extends Seeder
         $this->refreshCustomerCounts();
         $this->seedCommissions($business);
         $this->seedDeliveryGuyPay($business);
-        $this->seedCreatives($business);
         $this->seedCourierSettlements($business);
         $this->seedPerformanceTargets($business);
         $this->seedDailyStatsSummary($business);
@@ -188,7 +179,6 @@ class FakerSeeder extends Seeder
                     'agent' => ['agent@email.com', 'Salma Idrissi'],
                     'fulfilment' => ['fulfilment@email.com', 'Ayoub Ouazzani'],
                     'delivery' => ['delivery@email.com', 'Abdelilah Chraibi'],
-                    'creatives' => ['creatives@email.com', 'Hiba Lamrani'],
                 ],
                 // city => pay per delivered parcel; the first one gets the fixed login.
                 'delivery_cities' => ['Casablanca' => 25, 'Rabat' => 25, 'Marrakech' => 20],
@@ -199,22 +189,6 @@ class FakerSeeder extends Seeder
                 'sku_prefix' => 'EF',
                 'customers' => 240,
                 'orders' => 400,
-                'creatives' => [
-                    'hero' => ['name' => 'Montre Connectée Ultra 8', 'links' => ['https://casagadgets.ma/products/montre-connectee-ultra-8'],
-                        'description' => 'Montrer les notifications WhatsApp et le suivi sport. Public 20-35 ans.'],
-                    'second' => ['name' => "Huile d'Argan Bio 100ml", 'price' => 149, 'links' => ['https://atlasbeauty.ma/products/huile-argan-bio'],
-                        'description' => 'Insister sur le 100% bio et l\'origine Souss. Avant / après cheveux.'],
-                    'third' => ['name' => 'Friteuse à Air 5L', 'links' => ['https://dardeals.ma/products/friteuse-air-5l'],
-                        'description' => 'Recettes marocaines sans huile : msemen, frites, poulet. Format cuisine réelle.',
-                        'note' => 'Les recettes du Ramadan marchent bien, on continue.'],
-                    'pack' => ['name' => 'Pack Beauté Ghassoul & Argan', 'links' => ['https://atlasbeauty.ma/products/kit-ghassoul-savon-beldi', 'https://atlasbeauty.ma/products/huile-argan-bio'],
-                        'description' => 'Routine hammam à la maison, ambiance chaleureuse.',
-                        'note' => 'Push du jour : 2 vidéos routine hammam.'],
-                    'testing' => ['name' => 'Mini Projecteur HD', 'links' => ['https://casagadgets.ma/products/mini-projecteur-hd'],
-                        'description' => 'Produit en test : 3 angles différents pour trouver le bon message.',
-                        'directions' => ['Angle "cinéma à la maison" : salon le soir, lumières éteintes', 'Angle "cadeau" : unboxing rapide', '']],
-                    'inactive' => ['name' => 'Ceinture Amincissante', 'links' => ['https://bladishop.ma/products/ceinture-amincissante'], 'description' => null],
-                ],
             ],
             [
                 'name' => 'Souk Lbaraka',
@@ -224,7 +198,6 @@ class FakerSeeder extends Seeder
                     'agent' => ['agent2@email.com', 'Imane Tahiri'],
                     'fulfilment' => ['fulfilment2@email.com', 'Omar Skalli'],
                     'delivery' => ['delivery2@email.com', 'Rachid Amzil'],
-                    'creatives' => ['creatives2@email.com', 'Kawtar Fikri'],
                 ],
                 'delivery_cities' => ['Casablanca' => 25, 'Fès' => 20, 'Tanger' => 22],
                 // A brand with no online shop: two manual stores only.
@@ -238,22 +211,6 @@ class FakerSeeder extends Seeder
                 'sku_prefix' => 'SL',
                 'customers' => 160,
                 'orders' => 260,
-                'creatives' => [
-                    'hero' => ['name' => 'Caftan Brodé Femme', 'links' => ['https://www.instagram.com/lbaraka.style/'],
-                        'description' => 'Défilé à la maison, lumière naturelle, montrer la broderie de près.'],
-                    'second' => ['name' => 'Kit Ghassoul & Savon Beldi', 'price' => 129, 'links' => ['https://www.instagram.com/lbaraka.maison/'],
-                        'description' => 'Routine hammam traditionnelle, voix off en darija.'],
-                    'third' => ['name' => 'Service à Thé Marocain 6 verres', 'links' => ['https://www.instagram.com/lbaraka.maison/'],
-                        'description' => 'Ambiance Ftour : thé versé de haut, plateau doré.',
-                        'note' => 'On prépare le Ramadan, misez sur la table du Ftour.'],
-                    'pack' => ['name' => 'Pack Mariage Babouches & Sac', 'links' => ['https://www.instagram.com/lbaraka.style/', 'https://www.facebook.com/lbaraka.style'],
-                        'description' => 'Tenue complète pour les fêtes : babouches assorties au sac.',
-                        'note' => 'Push du jour : 2 vidéos look de fête.'],
-                    'testing' => ['name' => 'Djellaba Homme Lin', 'links' => ['https://www.instagram.com/lbaraka.style/'],
-                        'description' => 'Produit en test pour l\'Aïd : 3 angles différents.',
-                        'directions' => ['Angle "Aïd" : sortie de la mosquée en famille', 'Angle "confort" : le lin en été', '']],
-                    'inactive' => ['name' => 'Tapis de Prière Mousse', 'links' => ['https://www.instagram.com/lbaraka.maison/'], 'description' => null],
-                ],
             ],
         ];
     }
@@ -266,7 +223,6 @@ class FakerSeeder extends Seeder
         $this->fulfilmentAgents = [];
         $this->deliveryGuys = [];
         $this->deliveryGuyRates = [];
-        $this->creativesEditors = [];
         $this->stores = [];
         $this->deliveryAccounts = [];
         $this->products = [];
@@ -333,11 +289,6 @@ class FakerSeeder extends Seeder
             $this->deliveryGuys[$city] = $guy;
             $this->deliveryGuyRates[$guy->id] = (float) $rate;
         }
-
-        // The video / static makers who work the Creatives module.
-        $this->creativesEditors[] = $staff(...$login['creatives'], role: UserRole::CREATIVES_EDITOR);
-        $person = $colleague(false);
-        $this->creativesEditors[] = $staff(MoroccanData::staffEmail($person), $person['name'], UserRole::CREATIVES_EDITOR);
     }
 
     private function seedStores(Business $business): void
@@ -1153,243 +1104,6 @@ class FakerSeeder extends Seeder
                 $carried = (float) $settlement->balance_after;
             }
         }
-    }
-
-    /**
-     * The Creatives module, following the same rules ContentRequestService
-     * enforces: product briefs assigned to editors, a history of validated
-     * work that paid the editor through a 'creative' commission entry (the
-     * older ones already paid through an invoice), the products' counters
-     * kept in step with that history, and a live review queue in every
-     * state — sent, returned, sent back for edits, and an editor's own
-     * daily push on an active product.
-     */
-    private function seedCreatives(Business $business): void
-    {
-        if ($this->creativesEditors === []) {
-            return;
-        }
-
-        [$hiba, $second] = [$this->creativesEditors[0], $this->creativesEditors[1] ?? $this->creativesEditors[0]];
-
-        $briefs = $this->profile['creatives'];
-
-        // role => [status, kind, editors working it]
-        $roles = [
-            'hero' => [CreativeProductStatus::ACTIVE, 'single', [$hiba, $second]],
-            'second' => [CreativeProductStatus::ACTIVE, 'single', [$hiba]],
-            'third' => [CreativeProductStatus::ACTIVE, 'single', [$second]],
-            'pack' => [CreativeProductStatus::ACTIVE, 'pack', [$hiba, $second]],
-            'testing' => [CreativeProductStatus::TESTING, 'single', [$hiba]],
-            'inactive' => [CreativeProductStatus::INACTIVE, 'single', [$second]],
-        ];
-
-        $products = [];
-
-        foreach ($roles as $role => [$status, $kind, $editors]) {
-            $brief = $briefs[$role];
-
-            $product = CreativeProduct::create([
-                'business_id' => $business->id,
-                'name' => $brief['name'],
-                'kind' => $kind,
-                'links' => $brief['links'],
-                'description' => $brief['description'],
-                'status' => $status,
-            ]);
-
-            foreach ($editors as $editor) {
-                $product->editors()->syncWithoutDetaching([$editor->id => ['business_id' => $business->id]]);
-            }
-
-            $products[$role] = [$product, $editors];
-        }
-
-        // History: validated work, newest first, never on the testing product.
-        foreach ($products as [$product, $editors]) {
-            if ($product->status === CreativeProductStatus::TESTING) {
-                continue;
-            }
-
-            // An inactive product stopped getting work a while ago.
-            $window = $product->status === CreativeProductStatus::INACTIVE ? [45, 85] : [2, 75];
-
-            for ($i = 0, $n = rand(3, 5); $i < $n; $i++) {
-                $validatedAt = Carbon::now()->subDays(rand(...$window))->setTime(rand(10, 19), rand(0, 59));
-                $editor = $editors[array_rand($editors)];
-                $videos = rand(2, 5);
-                $statics = rand(0, 1) === 1 ? rand(2, 4) : 0;
-                $reworked = rand(1, 4) === 1;
-
-                $request = $this->creativeRequest($business, $product, $editor, [
-                    'origin' => $product->status === CreativeProductStatus::ACTIVE && rand(1, 3) === 1 ? 'editor' : 'admin',
-                    'status' => ContentRequestStatus::VALIDATED,
-                    'rev' => $reworked ? 2 : 1,
-                    'direction_points' => $reworked ? ['Raccourcir l\'intro à 3 secondes', 'Ajouter le prix à l\'écran'] : [],
-                    'drive_url' => $this->driveUrl(),
-                    'returned_at' => $validatedAt->copy()->subHours(rand(2, 20)),
-                    'edits_requested_at' => $reworked ? $validatedAt->copy()->subDays(1) : null,
-                    'validated_at' => $validatedAt,
-                    'created_at' => $validatedAt->copy()->subDays(rand(2, 5)),
-                ], $this->creativeItems($videos, $statics));
-
-                // Editor pay: 120 MAD a video, 40 MAD a static, written the way
-                // ContentRequestService::validate() writes it.
-                $amount = $videos * 120 + $statics * 40;
-                $entry = (new CommissionLedgerEntry)->forceFill([
-                    'business_id' => $business->id,
-                    'user_id' => $editor->id,
-                    'order_id' => null,
-                    'content_request_id' => $request->id,
-                    'amount' => $amount,
-                    'entry_type' => 'creative',
-                    'description' => $product->name.' · '.$request->load('items')->label(),
-                    'created_at' => $validatedAt,
-                ]);
-                $entry->save();
-
-                // Work older than a month has been paid, the way the admin's
-                // "Pay" button does it: one invoice per entry, marked paid.
-                if ($validatedAt->lt(Carbon::now()->subDays(30))) {
-                    $invoice = Invoice::create([
-                        'business_id' => $business->id,
-                        'user_id' => $editor->id,
-                        'invoice_number' => 'INV-'.$validatedAt->format('Ymd').'-'.Str::upper(Str::random(6)),
-                        'period_start' => $validatedAt->toDateString(),
-                        'period_end' => $validatedAt->toDateString(),
-                        'total_amount' => $amount,
-                        'status' => 'paid',
-                    ]);
-
-                    $entry->forceFill(['invoice_id' => $invoice->id])->save();
-                }
-
-                $product->works_count += $videos + $statics;
-                $product->last_push_at = $product->last_push_at === null || $validatedAt->gt($product->last_push_at)
-                    ? $validatedAt
-                    : $product->last_push_at;
-            }
-
-            $product->save();
-        }
-
-        // The live queue, one request in each state the review board shows.
-        [$testing] = $products['testing'];
-        $this->creativeRequest($business, $testing, $hiba, [
-            'status' => ContentRequestStatus::SENT,
-            'admin_note' => 'Test produit : on cherche l\'angle qui accroche le mieux.',
-            'created_at' => Carbon::now()->subHours(20),
-        ], $this->creativeItems(3, 0, $briefs['testing']['directions']));
-
-        [$third] = $products['third'];
-        $this->creativeRequest($business, $third, $second, [
-            'status' => ContentRequestStatus::SENT,
-            'admin_note' => $briefs['third']['note'],
-            'created_at' => Carbon::now()->subDays(2),
-        ], $this->creativeItems(2, 2));
-
-        [$hero] = $products['hero'];
-        $this->creativeRequest($business, $hero, $hiba, [
-            'status' => ContentRequestStatus::RETURNED,
-            'drive_url' => $this->driveUrl(),
-            'editor_note' => 'Deux versions de la vidéo 2, choisissez celle qui vous plaît.',
-            'returned_at' => Carbon::now()->subHours(3),
-            'created_at' => Carbon::now()->subDays(3),
-        ], $this->creativeItems(3, 2));
-
-        [$secondProduct] = $products['second'];
-        $this->creativeRequest($business, $secondProduct, $hiba, [
-            'status' => ContentRequestStatus::EDITS,
-            'rev' => 2,
-            'drive_url' => $this->driveUrl(),
-            'direction_points' => [
-                'Le logo doit apparaître dès la première seconde',
-                'Sous-titres en darija, pas en arabe classique',
-                'Finir sur le prix : '.$briefs['second']['price'].' MAD, livraison gratuite',
-            ],
-            'returned_at' => Carbon::now()->subDays(2),
-            'edits_requested_at' => Carbon::now()->subDay(),
-            'created_at' => Carbon::now()->subDays(4),
-        ], $this->creativeItems(2, 0));
-
-        [$pack] = $products['pack'];
-        $this->creativeRequest($business, $pack, $second, [
-            'origin' => 'editor',
-            'status' => ContentRequestStatus::RETURNED,
-            'drive_url' => $this->driveUrl(),
-            'editor_note' => $briefs['pack']['note'],
-            'returned_at' => Carbon::now()->subHours(6),
-            'created_at' => Carbon::now()->subHours(6),
-        ], $this->creativeItems(2, 0));
-    }
-
-    /**
-     * One content request with its line items, timestamps forced to the
-     * demo timeline rather than "now".
-     *
-     * @param  array<string, mixed>  $attributes
-     * @param  list<array{type: string, count: int, directions: list<string>}>  $items
-     */
-    private function creativeRequest(Business $business, CreativeProduct $product, User $editor, array $attributes, array $items): ContentRequest
-    {
-        $createdAt = $attributes['created_at'] ?? Carbon::now();
-
-        $request = (new ContentRequest)->forceFill([
-            'business_id' => $business->id,
-            'creative_product_id' => $product->id,
-            'editor_id' => $editor->id,
-            'origin' => 'admin',
-            'rev' => 1,
-            'direction_points' => [],
-            ...$attributes,
-            'created_at' => $createdAt,
-            'updated_at' => $attributes['validated_at'] ?? $attributes['edits_requested_at'] ?? $attributes['returned_at'] ?? $createdAt,
-        ]);
-        $request->save();
-
-        foreach ($items as $item) {
-            ContentRequestItem::create(['content_request_id' => $request->id, ...$item]);
-        }
-
-        return $request;
-    }
-
-    /**
-     * Video and static lines; a direction per creative, an empty entry
-     * meaning "free style", as the request form stores them.
-     *
-     * @param  list<string>|null  $videoDirections
-     * @return list<array{type: string, count: int, directions: list<string>}>
-     */
-    private function creativeItems(int $videos, int $statics, ?array $videoDirections = null): array
-    {
-        $ideas = [
-            'Hook en 2 secondes : le problème du client',
-            'Témoignage face caméra',
-            'Démonstration produit en gros plan',
-            'Unboxing + réaction',
-            '',
-            '',
-        ];
-
-        $pick = fn (int $count) => array_map(fn () => $ideas[array_rand($ideas)], range(1, max(1, $count)));
-
-        $items = [];
-
-        if ($videos > 0) {
-            $items[] = ['type' => 'video', 'count' => $videos, 'directions' => array_slice($videoDirections ?? $pick($videos), 0, $videos)];
-        }
-
-        if ($statics > 0) {
-            $items[] = ['type' => 'static', 'count' => $statics, 'directions' => array_slice($pick($statics), 0, $statics)];
-        }
-
-        return $items;
-    }
-
-    private function driveUrl(): string
-    {
-        return 'https://drive.google.com/drive/folders/1'.Str::random(32);
     }
 
     private function seedCourierSettlements(Business $business): void

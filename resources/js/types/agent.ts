@@ -89,7 +89,7 @@ export type CommissionLedgerEntry = {
     invoice_id: number | null;
     invoice?: Pick<Invoice, 'id' | 'invoice_number' | 'status'> | null;
     amount: string;
-    entry_type: 'earned' | 'reversal' | 'bonus' | 'creative';
+    entry_type: 'earned' | 'reversal' | 'bonus';
     reversed_entry_id: number | null;
     created_at: string;
 };

@@ -46,11 +46,7 @@ import type { User } from '@/types';
 import { createColumns } from './columns';
 import type { AgentWorkload } from './columns';
 
-type AgentTab =
-    | 'confirmation_agent'
-    | 'fulfilment_agent'
-    | 'delivery_guy'
-    | 'creatives_editor';
+type AgentTab = 'confirmation_agent' | 'fulfilment_agent' | 'delivery_guy';
 
 const tabConfig: Record<
     AgentTab,
@@ -74,19 +70,12 @@ const tabConfig: Record<
         emptyDescription:
             'Add your own delivery guys for the cities you deliver in yourself.',
     },
-    creatives_editor: {
-        label: 'Creatives editors',
-        emptyTitle: 'No creatives editors yet',
-        emptyDescription:
-            'Add editors to produce videos and statics for your products.',
-    },
 };
 
 const ADD_LABELS: Record<AgentTab, string> = {
     confirmation_agent: 'Add confirmation agent',
     fulfilment_agent: 'Add fulfilment agent',
     delivery_guy: 'Add delivery guy',
-    creatives_editor: 'Add creatives editor',
 };
 
 export default function UsersIndex({
@@ -121,9 +110,6 @@ export default function UsersIndex({
                 (user) => user.role === 'fulfilment_agent',
             ),
             delivery_guy: users.filter((user) => user.role === 'delivery_guy'),
-            creatives_editor: users.filter(
-                (user) => user.role === 'creatives_editor',
-            ),
         }),
         [users],
     );
@@ -183,7 +169,7 @@ export default function UsersIndex({
                         className="mb-0"
                         title={t('Team')}
                         description={t(
-                            'Manage your confirmation agents, fulfilment agents, delivery guys and creatives editors.',
+                            'Manage your confirmation agents, fulfilment agents and delivery guys.',
                         )}
                     />
                     <Button onClick={handleCreate}>
@@ -227,15 +213,6 @@ export default function UsersIndex({
                                 {usersByTab.delivery_guy.length}
                             </span>
                         </TabsTrigger>
-                        <TabsTrigger
-                            value="creatives_editor"
-                            className={PILL_TABS_TRIGGER}
-                        >
-                            <span>{t('Creatives editors')}</span>
-                            <span className={PILL_TABS_COUNT}>
-                                {usersByTab.creatives_editor.length}
-                            </span>
-                        </TabsTrigger>
                     </TabsList>
 
                     {(
@@ -243,7 +220,6 @@ export default function UsersIndex({
                             'confirmation_agent',
                             'fulfilment_agent',
                             'delivery_guy',
-                            'creatives_editor',
                         ] as const
                     ).map((tabValue) => (
                         <TabsContent

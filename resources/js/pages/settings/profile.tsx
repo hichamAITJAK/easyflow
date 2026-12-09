@@ -43,7 +43,6 @@ const roleLabel: Record<UserRole, string> = {
     confirmation_agent: 'Confirmation Agent',
     fulfilment_agent: 'Fulfilment Agent',
     delivery_guy: 'Delivery Guy',
-    creatives_editor: 'Creatives Editor',
 };
 
 const statusLabel: Record<UserStatus, string> = {

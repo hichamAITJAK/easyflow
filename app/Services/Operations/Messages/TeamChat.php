@@ -29,7 +29,6 @@ use Illuminate\Support\Facades\Storage;
  *    read the conversations of the team without taking part in them.
  *    Nobody reads a conversation with the account manager or the super
  *    admin but its two people.
- *  - Creatives editors are not part of it.
  *
  * A conversation belongs to the business of whichever of the two is a
  * business's own person. Between the super admin and an account manager

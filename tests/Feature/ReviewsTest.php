@@ -173,7 +173,7 @@ test('only confirmers and admins reach the reviews', function () {
     $this->actingAs($admin)->get(route('reviews.index'))->assertOk();
     $this->actingAs(confirmer($admin->business_id))->get(route('reviews.index'))->assertOk();
 
-    foreach ([UserRole::FULFILMENT_AGENT, UserRole::DELIVERY_GUY, UserRole::CREATIVES_EDITOR] as $role) {
+    foreach ([UserRole::FULFILMENT_AGENT, UserRole::DELIVERY_GUY] as $role) {
         $other = makeBusinessUser(['role' => $role, 'business_id' => $admin->business_id]);
 
         $this->actingAs($other)->get(route('reviews.index'))->assertForbidden();

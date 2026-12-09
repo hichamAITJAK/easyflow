@@ -1,8 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Clapperboard, IdCard, Package, Truck } from 'lucide-react';
+import { ArrowLeft, IdCard, Package, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmationAgentForm } from '@/components/confirmation-agent-form';
-import { CreativesEditorForm } from '@/components/creatives-editor-form';
 import { DeliveryGuyForm } from '@/components/delivery-guy-form';
 import { FulfilmentAgentForm } from '@/components/fulfilment-agent-form';
 import Heading from '@/components/heading';
@@ -14,11 +13,7 @@ import { index as usersIndex } from '@/routes/users';
 import type { Product, Store } from '@/types';
 import type { PerformanceMetric, PerformanceTargetPeriod } from '@/types/agent';
 
-type TeamRole =
-    | 'confirmation_agent'
-    | 'fulfilment_agent'
-    | 'delivery_guy'
-    | 'creatives_editor';
+type TeamRole = 'confirmation_agent' | 'fulfilment_agent' | 'delivery_guy';
 
 export default function UsersCreate({
     role: initialRole,
@@ -88,13 +83,6 @@ export default function UsersCreate({
                                 <Truck className="size-4" />
                                 <span>{t('Delivery Guy')}</span>
                             </TabsTrigger>
-                            <TabsTrigger
-                                value="creatives_editor"
-                                className={PILL_TABS_TRIGGER}
-                            >
-                                <Clapperboard className="size-4" />
-                                <span>{t('Creatives Editor')}</span>
-                            </TabsTrigger>
                         </TabsList>
                     </Tabs>
                 </div>
@@ -115,14 +103,8 @@ export default function UsersCreate({
                         onSuccess={() => router.get(usersIndex())}
                         onCancel={() => router.get(usersIndex())}
                     />
-                ) : role === 'delivery_guy' ? (
-                    <DeliveryGuyForm
-                        avatarOptions={avatarOptions}
-                        onSuccess={() => router.get(usersIndex())}
-                        onCancel={() => router.get(usersIndex())}
-                    />
                 ) : (
-                    <CreativesEditorForm
+                    <DeliveryGuyForm
                         avatarOptions={avatarOptions}
                         onSuccess={() => router.get(usersIndex())}
                         onCancel={() => router.get(usersIndex())}

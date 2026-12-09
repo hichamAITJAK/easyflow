@@ -116,7 +116,6 @@ into detailed use cases in section 6.
       With the team (not the admins) the account manager writes first
       and they answer: he is not in their "New conversation" list
       (`TeamChat::canStart`). The teams cannot reach the super admin.
-      Creatives editors have no messages (`use-messages`).
     - Where a conversation lives: in the business of whichever of the
       two is a business's own person (`conversations.business_id`). The
       super admin and an account manager are both platform staff: their

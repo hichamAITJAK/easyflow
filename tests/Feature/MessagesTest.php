@@ -91,7 +91,6 @@ test('the account manager writes to everyone in his business; the team answers b
     $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
     $driver = chatUser(UserRole::DELIVERY_GUY, $admin->business_id);
     $packer = chatUser(UserRole::FULFILMENT_AGENT, $admin->business_id);
-    $editor = chatUser(UserRole::CREATIVES_EDITOR, $admin->business_id);
     $stranger = chatUser(UserRole::CONFIRMATION_AGENT);
     $manager = chatManager($admin->business_id);
 
@@ -115,8 +114,7 @@ test('the account manager writes to everyone in his business; the team answers b
             ->assertJsonPath('can_write', true);
     }
 
-    // Never a creatives editor, never another business's people.
-    say($manager, $editor, ['body' => 'Hello'])->assertForbidden();
+    // Never another business's people.
     say($manager, $stranger, ['body' => 'Hello'])->assertForbidden();
 
     // He is offered the whole team; the admin is offered him.
@@ -141,15 +139,12 @@ test('the account manager writes to everyone in his business; the team answers b
     say($agent, $manager->fresh(), ['body' => 'Still there?'])->assertForbidden();
 });
 
-test('nobody writes outside their business, and creatives editors are not part of messages', function () {
+test('nobody writes outside their business', function () {
     $admin = chatUser(UserRole::ADMIN);
     $stranger = chatUser(UserRole::CONFIRMATION_AGENT);
-    $editor = chatUser(UserRole::CREATIVES_EDITOR, $admin->business_id);
 
     say($admin, $stranger, ['body' => 'Hello'])->assertForbidden();
-    say($admin, $editor, ['body' => 'Hello'])->assertForbidden();
 
-    $this->actingAs($editor)->get(route('messages.index'))->assertForbidden();
     $this->actingAs($admin)->getJson(route('messages.thread', ['user' => $stranger->id]))->assertNotFound();
 });
 

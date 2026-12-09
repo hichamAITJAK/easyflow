@@ -176,12 +176,6 @@ class GoogleLoginController extends Controller
             return redirect()->route('delivery.index');
         }
 
-        if ($user->role === UserRole::CREATIVES_EDITOR) {
-            $request->session()->forget('url.intended');
-
-            return redirect()->route('creatives.index');
-        }
-
         return redirect()->intended(route('dashboard'));
     }
 }

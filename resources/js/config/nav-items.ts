@@ -1,7 +1,6 @@
 import {
     Banknote,
     Calculator,
-    Clapperboard,
     LayoutGrid,
     MessageCircleHeart,
     MessagesSquare,
@@ -18,7 +17,6 @@ import {
 } from 'lucide-react';
 import { dashboard } from '@/routes';
 import { index as commissionEntriesIndex } from '@/routes/commission-entries';
-import { index as creativesIndex } from '@/routes/creatives';
 import { index as customersIndex } from '@/routes/customers';
 import {
     index as deliveryIndex,
@@ -61,11 +59,6 @@ export const mainNavItems: NavItem[] = [
         title: 'Products',
         href: productsIndex(),
         icon: Package,
-    },
-    {
-        title: 'Creatives',
-        href: creativesIndex(),
-        icon: Clapperboard,
     },
     {
         title: 'Customers',
@@ -175,11 +168,9 @@ export const navItemRoles: Partial<Record<string, UserRole[]>> = {
         'account_manager',
         'confirmation_agent',
     ],
-    // Everyone of the business but the creatives editors; the delivery
-    // and fulfilment lists below carry their own entry.
+    // The delivery and fulfilment lists below carry their own entry.
     Messages: ['admin', 'account_manager', 'confirmation_agent'],
     Team: ['super_admin', 'admin', 'account_manager'],
-    Creatives: ['admin', 'account_manager'],
     Stores: ['super_admin', 'admin', 'account_manager'],
     'Delivery Couriers': ['super_admin', 'admin', 'account_manager'],
     'Cash tracking': ['super_admin', 'admin', 'account_manager'],
@@ -228,20 +219,6 @@ const FULFILMENT_NAV_ITEMS: NavItem[] = [
     },
 ];
 
-/** A creatives editor lives in the Creatives module alone. */
-const CREATIVES_EDITOR_NAV_ITEMS: NavItem[] = [
-    {
-        title: 'Creatives',
-        href: creativesIndex(),
-        icon: Clapperboard,
-    },
-    {
-        title: 'Commissions',
-        href: commissionEntriesIndex(),
-        icon: Wallet,
-    },
-];
-
 /** The delivery guy's bar: his work, his parcels and his own pay. */
 const DELIVERY_NAV_ITEMS: NavItem[] = [
     {
@@ -274,10 +251,6 @@ export function getVisibleNavItems(role?: UserRole | null): NavItem[] {
 
     if (role === 'delivery_guy') {
         return DELIVERY_NAV_ITEMS;
-    }
-
-    if (role === 'creatives_editor') {
-        return CREATIVES_EDITOR_NAV_ITEMS;
     }
 
     return mainNavItems.filter((item) => {

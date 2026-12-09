@@ -12,9 +12,6 @@ enum UserRole: string
     /** Delivers the business's own parcels in one city, instead of a courier company. */
     case DELIVERY_GUY = 'delivery_guy';
 
-    /** Produces ad creatives for the Creatives module; no orders, no warehouse. */
-    case CREATIVES_EDITOR = 'creatives_editor';
-
     /**
      * Platform staff looking after several businesses. Created by the
      * super admin and paid by the platform; belongs to no business, and
