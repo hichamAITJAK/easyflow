@@ -6,6 +6,7 @@ use App\DTOs\Ameex\AmeexParcelDTO;
 use App\DTOs\Coliix\ColiixParcelDTO;
 use App\DTOs\ForceLog\ForceLogParcelDTO;
 use App\DTOs\Havana\HavanaParcelDTO;
+use App\DTOs\Olivraison\OlivraisonParcelDTO;
 use App\DTOs\Onessta\OnesstaParcelDTO;
 use App\DTOs\OzonExpress\OzonExpressParcelDTO;
 use App\DTOs\Sendit\SenditParcelDTO;
@@ -37,7 +38,8 @@ interface DeliveryCourierInterface
     |ForceLogParcelDTO
     |AmeexParcelDTO
     |OnesstaParcelDTO
-    |HavanaParcelDTO;
+    |HavanaParcelDTO
+    |OlivraisonParcelDTO;
 
     /**
      * Translate this courier's own raw delivery/tracking status string into

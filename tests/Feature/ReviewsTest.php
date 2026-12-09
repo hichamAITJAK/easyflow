@@ -176,7 +176,7 @@ test('only confirmers and the platform staff reach the reviews, never the busine
     $this->actingAs($admin)->get(route('reviews.index'))->assertForbidden();
     $this->actingAs($admin)->postJson(route('reviews.store'), ['product_id' => $product->id, 'kind' => 'text', 'text' => 'x'])->assertForbidden();
 
-    foreach ([UserRole::FULFILMENT_AGENT, UserRole::CREATIVES_EDITOR] as $role) {
+    foreach ([UserRole::FULFILMENT_AGENT] as $role) {
         $other = makeBusinessUser(['role' => $role, 'business_id' => $admin->business_id]);
 
         $this->actingAs($other)->get(route('reviews.index'))->assertForbidden();

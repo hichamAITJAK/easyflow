@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -82,8 +81,8 @@ class User extends Authenticatable implements PasskeyUser
     protected static function booted(): void
     {
         static::saving(function (User $user): void {
-            // Platform people (super admin, account manager, creatives
-            // editor) belong to no business. Staff work in the one they
+            // Platform people (super admin, account and fulfilment
+            // managers) belong to no business. Staff work in the one they
             // have open, active_business_id (see businessId()); nobody else
             // opens one.
             if ($user->role->isPlatform()) {
@@ -160,16 +159,6 @@ class User extends Authenticatable implements PasskeyUser
         return $this->role === UserRole::FULFILMENT_MANAGER
             ? $this->fulfilmentBusinesses()
             : $this->managedBusinesses();
-    }
-
-    /**
-     * The Creatives products a creatives editor works on.
-     *
-     * @return BelongsToMany<CreativeProduct, $this>
-     */
-    public function creativeProducts(): BelongsToMany
-    {
-        return $this->belongsToMany(CreativeProduct::class, 'creative_product_editor');
     }
 
     /**

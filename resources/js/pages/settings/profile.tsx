@@ -42,7 +42,6 @@ const roleLabel: Record<UserRole, string> = {
     admin: 'Owner / Manager',
     confirmation_agent: 'Confirmation Agent',
     fulfilment_agent: 'Fulfilment Agent',
-    creatives_editor: 'Creatives Editor',
     account_manager: 'Account Manager',
     fulfilment_manager: 'Fulfilment Manager',
 };

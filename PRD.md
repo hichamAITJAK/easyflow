@@ -111,38 +111,6 @@ staff like the account manager, for the warehouse side:
   encrypted (`business_accesses`). The account manager of the business
   reads them (`/manager/businesses/{id}/accesses`), never edits them. The
   business's own people never see them.
-- **Creatives** run on the platform, not in a business
-  (`/super-admin/creatives`): the super admin creates the products
-  (testing, active, inactive) and their links, requests content, reviews
-  it (edits, validate) and pays it. Products and requests belong to no
-  business, and no business admin sees the module. These Creatives
-  products are their own list (`creative_products`), with no link to a
-  business's Products (from its stores or added by hand), which stay the
-  business's own; the super admin browses and manages those inside a
-  business he opens.
-
-**Creatives editor** (role `creatives_editor`, web only) makes the videos
-and statics of the Creatives products. He is platform staff of the super
-admin, not of a business:
-
-- He belongs to no business (`business_id` always empty) and never enters
-  the tenant app. He signs in to his own Creatives screen (`/creatives`):
-  his requests, a daily push on his active products, and his pay.
-- Only the super admin adds, edits and disables editors
-  (`/super-admin/creative-editors`, the same form a Team page has: photo,
-  identity, status, password); the Team page of a business does not show
-  or create them.
-- The platform pays him per validated request, written to its own ledger
-  (`creative_commissions`, `paid_at` when paid). Nothing of it appears in
-  a business's Commissions, invoices or Finance pages.
-- Pay works like a business's agents: on **Creative commissions**
-  (`/super-admin/creative-commissions`, same screen as Commissions) the
-  super admin invoices lines (one `creative_invoices` row per editor,
-  `CRV-` number, issued) and marks the invoice paid, which pays its lines.
-  A single uninvoiced line can also be paid from the Creatives page: it
-  gets its own invoice, paid at once. A line already on an invoice is paid
-  with that invoice. The editor reads his own lines and invoices (PDF
-  included) at `/creatives/commissions`.
 
 On mobile, **Owner and Manager share the same navigator** ("Admin"),
 differentiated internally by permission checks, not separate app builds.
@@ -203,8 +171,7 @@ into detailed use cases in section 6.
       business he looks after; the super admin with every account
       manager. The account manager writes first and the team answers:
       he is not in their "New conversation" list (`TeamChat::canStart`).
-      The teams cannot reach the super admin. Creatives editors have no
-      messages.
+      The teams cannot reach the super admin.
     - Where a conversation lives: in the business of whichever of the
       two is a business's own person (`conversations.business_id`). The
       super admin and an account manager are both platform staff: their
@@ -261,7 +228,7 @@ into detailed use cases in section 6.
       read the conversation. Message text is not encrypted, so it can
       be searched.
 
-- **Product research** (platform-wide, no business, like Creatives).
+- **Product research** (platform-wide, no business).
   The super admin gives a fulfilment manager a card: a product to find,
   for a **test** or for a **sample** (échantillon).
     - A card has a product name, a description, up to 10 images, links,

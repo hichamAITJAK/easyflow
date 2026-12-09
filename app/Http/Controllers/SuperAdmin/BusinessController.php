@@ -114,7 +114,7 @@ class BusinessController extends Controller
 
     /**
      * Open a business: the super admin works in it as its admin (with the
-     * sections the admin no longer has: reviews, creatives) until he opens
+     * section the admin no longer has: reviews) until he opens
      * another one or comes back to a platform page.
      */
     public function open(Request $request, Business $business): RedirectResponse

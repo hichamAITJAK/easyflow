@@ -78,11 +78,10 @@ test('a confirmation agent cannot download an invoice', function () {
 
 test('an agent downloads their own invoice', function () {
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
-    // Creatives editors are paid by the platform, not through invoices.
-    $editor = makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT, 'business_id' => $admin->business_id]);
-    $invoice = makeInvoiceWithEntries($admin->business_id, $editor->id);
+    $agent = makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT, 'business_id' => $admin->business_id]);
+    $invoice = makeInvoiceWithEntries($admin->business_id, $agent->id);
 
-    $this->actingAs($editor)
+    $this->actingAs($agent)
         ->get(route('commission-entries.invoices.download', $invoice))
         ->assertOk()
         ->assertHeader('content-type', 'application/pdf');

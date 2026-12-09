@@ -198,8 +198,7 @@ class AppServiceProvider extends ServiceProvider
         ));
 
         // Messages: the business's own people, the account manager and the
-        // super admin. Creatives editors are not in. Who talks to whom is
-        // TeamChat's to say.
+        // super admin. Who talks to whom is TeamChat's to say.
         Gate::define('use-messages', fn (User $user): bool => in_array(
             $user->role,
             [UserRole::SUPER_ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CONFIRMATION_AGENT, UserRole::FULFILMENT_AGENT],
@@ -230,8 +229,7 @@ class AppServiceProvider extends ServiceProvider
         // Platform staff (super admin, account manager) enter the tenant
         // app only through a business they have open: with none open,
         // business_id is null and every tenant query would read across
-        // businesses. A creatives editor belongs to no business and never
-        // enters it: his Creatives screen sits outside the tenant app.
+        // businesses.
         Gate::define('access-tenant-app', fn (User $user): bool => ! $user->role->isPlatform()
             || ($user->role->isStaff() && $user->business_id !== null));
 
@@ -243,17 +241,9 @@ class AppServiceProvider extends ServiceProvider
         // keep their own commission entries, which are gated separately.
         Gate::define('use-operations-app', fn (User $user): bool => ! in_array(
             $user->role,
-            [UserRole::FULFILMENT_AGENT, UserRole::FULFILMENT_MANAGER, UserRole::CREATIVES_EDITOR],
+            [UserRole::FULFILMENT_AGENT, UserRole::FULFILMENT_MANAGER],
             true,
         ));
-
-        // Parcels, the catalogue and agent commissions: every operations
-        // role, but not a creatives editor, whose work never touches them.
-        Gate::define('use-logistics', fn (User $user): bool => $user->role !== UserRole::CREATIVES_EDITOR);
-
-        // The editor's own Creatives screen: his requests and his pay. The
-        // super admin runs the module from the platform (manage-platform).
-        Gate::define('use-creatives', fn (User $user): bool => $user->role === UserRole::CREATIVES_EDITOR);
 
         // The logins of a business (courier accounts, stores, banks...):
         // the super admin writes them, the account manager of the business

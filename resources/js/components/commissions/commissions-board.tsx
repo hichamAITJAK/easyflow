@@ -116,14 +116,11 @@ export type CommissionFilters = {
     direction?: string;
 };
 
-/**
- * Where the board reads and writes: a business's commission entries, or
- * the platform's creatives editors' commissions.
- */
+/** Where the board reads and writes: a business's commission entries. */
 export type CommissionsEndpoints = {
     index: string;
     /** Wayfinder form action for invoicing the ticked entries. Left out
-     * where the reader only reads (an editor's own page). */
+     * where the reader only reads. */
     generateInvoice?: { action: string; method: 'post' };
     generateFromFilters?: (query: Record<string, string>) => string;
     invoice: InvoiceEndpoints;
@@ -149,24 +146,6 @@ const PEOPLE_WORDS = {
         emptyEntries:
             'Entries appear here once an agent earns a commission on a delivered order.',
     },
-    editors: {
-        one: 'Editor',
-        lower: 'editor',
-        all: 'All editors',
-        any: 'Any editor',
-        by: 'By editor',
-        earning: 'Editors earning',
-        search: 'Search editors…',
-        onlyBalance: 'Only editors with a balance',
-        noMatch: 'No editors match this search.',
-        showing: 'Showing :shown of :total editors',
-        across: 'across :count editors — will generate :count invoices',
-        perPerson: "— one per editor. Invoiced entries can't be re-invoiced.",
-        description:
-            'Track what each creatives editor has earned, generate invoices, and mark them paid.',
-        emptyEntries:
-            "Entries appear here once an editor's work is validated in Creatives.",
-    },
 } as const;
 
 /** What earned an order entry, from the rule's trigger status. */
@@ -181,7 +160,7 @@ type EntryWithRule = CommissionLedgerEntry & {
     commission_rule?: { id: number; trigger_status: string | null } | null;
 };
 
-/** "EF-10428 · Confirmation", "Posture Pro · Videos ×3", "Bonus · …". */
+/** "EF-10428 · Confirmation", "Bonus · …". */
 function entryLabel(entry: EntryWithRule, t: (key: string) => string): string {
     const reference =
         entry.order?.reference ??
@@ -275,9 +254,8 @@ function entryChipClass(status: InvoiceStatus): string {
 }
 
 /**
- * The commissions screen: entries, invoices and a per-person view. Drawn
- * for a business's agents and for the platform's creatives editors; only
- * the endpoints and the wording change.
+ * The commissions screen of a business's agents: entries, invoices and a
+ * per-agent view.
  */
 export function CommissionsBoard({
     endpoints,

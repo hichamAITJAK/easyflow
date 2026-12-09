@@ -457,7 +457,7 @@ class OrderController extends Controller
             return null;
         }
 
-        foreach (['message', 'msg', 'error', 'errors'] as $key) {
+        foreach (['message', 'msg', 'error', 'errors', 'description'] as $key) {
             $value = $body[$key] ?? null;
 
             if (is_array($value)) {

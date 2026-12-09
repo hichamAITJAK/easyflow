@@ -5,7 +5,6 @@ export type UserRole =
     | 'admin'
     | 'confirmation_agent'
     | 'fulfilment_agent'
-    | 'creatives_editor'
     /** Platform staff working as the admin of whichever business he has open. */
     | 'account_manager'
     /** Platform staff running the warehouse of whichever business he has open. */

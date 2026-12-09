@@ -9,9 +9,6 @@ enum UserRole: string
     case CONFIRMATION_AGENT = 'confirmation_agent';
     case FULFILMENT_AGENT = 'fulfilment_agent';
 
-    /** Produces ad creatives for the Creatives module; no orders, no warehouse. */
-    case CREATIVES_EDITOR = 'creatives_editor';
-
     /**
      * Platform staff looking after several businesses. Created by the
      * super admin and paid by the platform; belongs to no business, and
@@ -72,12 +69,11 @@ enum UserRole: string
     }
 
     /**
-     * Platform people: they belong to no business. Platform staff, plus
-     * creatives editors, who work for the super admin and never inside a
-     * business.
+     * Platform people: they belong to no business. Today that is platform
+     * staff only.
      */
     public function isPlatform(): bool
     {
-        return $this->isStaff() || $this === self::CREATIVES_EDITOR;
+        return $this->isStaff();
     }
 }

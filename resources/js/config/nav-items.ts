@@ -1,6 +1,5 @@
 import {
     Banknote,
-    Clapperboard,
     LayoutGrid,
     MessageCircleHeart,
     MessagesSquare,
@@ -17,8 +16,6 @@ import {
 } from 'lucide-react';
 import { dashboard } from '@/routes';
 import { index as commissionEntriesIndex } from '@/routes/commission-entries';
-import { index as creativesIndex } from '@/routes/creatives';
-import { index as editorCommissionsIndex } from '@/routes/creatives/commissions';
 import { index as customersIndex } from '@/routes/customers';
 import { index as deliveryCouriersIndex } from '@/routes/delivery-couriers';
 import { index as cashTrackingIndex } from '@/routes/finance/cash';
@@ -236,30 +233,9 @@ const FULFILMENT_MANAGER_NAV_ITEMS: NavItem[] = [
     },
 ];
 
-/**
- * A creatives editor lives in the Creatives module alone, plus his own
- * pay: commissions and invoices from the platform, never a business's.
- */
-const CREATIVES_EDITOR_NAV_ITEMS: NavItem[] = [
-    {
-        title: 'Creatives',
-        href: creativesIndex(),
-        icon: Clapperboard,
-    },
-    {
-        title: 'Commissions',
-        href: editorCommissionsIndex(),
-        icon: Wallet,
-    },
-];
-
 export function getVisibleNavItems(role?: UserRole | null): NavItem[] {
     if (role === 'fulfilment_agent') {
         return FULFILMENT_NAV_ITEMS;
-    }
-
-    if (role === 'creatives_editor') {
-        return CREATIVES_EDITOR_NAV_ITEMS;
     }
 
     if (role === 'fulfilment_manager') {

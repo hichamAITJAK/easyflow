@@ -23,15 +23,14 @@ Tests: Pest 4, SQLite in-memory, `QUEUE_CONNECTION=sync`, `APP_LOCALE=en` (see [
 
 ## Roles and access
 
-`App\Enums\UserRole`: `super_admin`, `admin`, `confirmation_agent`, `fulfilment_agent`, `creatives_editor`, `account_manager`, `fulfilment_manager`. There is no own delivery: every parcel goes out with a courier account.
+`App\Enums\UserRole`: `super_admin`, `admin`, `confirmation_agent`, `fulfilment_agent`, `account_manager`, `fulfilment_manager`. There is no own delivery: every parcel goes out with a courier account.
 
 - Access is by Gates in [app/Providers/AppServiceProvider.php](app/Providers/AppServiceProvider.php) (`manage-users`, `manage-platform`, `manage-portfolio`, `use-messages`, `use-operations-app`, `handle-fulfilment`, ...). Routes use `can:` middleware in [routes/web.php](routes/web.php).
 - `UserRole::runsBusiness()` = admin or account manager. Use it for every "admins only" rule.
-- Platform people (`UserRole::isPlatform()`): platform staff plus creatives editors. They never have a `business_id` (forced in `User::booted`).
+- Platform people (`UserRole::isPlatform()`): platform staff. They never have a `business_id` (forced in `User::booted`).
 - Platform staff (`UserRole::isStaff()`): account manager, fulfilment manager and super admin. No `business_id` column value; `$user->business_id` returns the business they have open (`active_business_id`), picked in the header switcher. So tenant code works for them unchanged. To check real membership of a looked-up user use `getRawOriginal('business_id')`, and refuse staff in tenant user management.
 - Super admin: visiting any `/super-admin/*` page closes his open business (`CloseBusinessOnPlatformPages`), because BusinessScope would narrow platform queries.
 - Business admin has no Reviews (`manage-reviews`): the super admin and account manager have them inside a business, and confirmation agents keep them.
-- Creatives is platform-wide, not tenant: the super admin runs it at `/super-admin/creatives` (products, queue, pay) and manages editors at `/super-admin/creative-editors`. Editors use `/creatives` (outside the tenant group, gate `use-creatives`). Creatives products (`creative_products`) are not the business's `products` (store/manual catalogue) and have no `business_id`; editor pay is `creative_commissions` + `creative_invoices` (`CreativePayService`, screen `/super-admin/creative-commissions`, editor's own `/creatives/commissions`, same `CommissionsBoard` UI as tenant Commissions), never `commission_ledger_entries`.
 - Fulfilment manager: holds businesses like the account manager (`businesses.fulfilment_manager_id`, `UserRole::portfolioColumns()`, `User::portfolio()`) and shares `AccountManagerService`, its profile and ledger. Own space `/fulfilment-manager/*` (gate `run-fulfilment`); inside a business only the fulfilment screens, plus Members limited to fulfilment agents (gate `manage-team`).
 - Accesses (business logins, encrypted, `BusinessAccess`): super admin writes, account manager reads, business never sees.
 - Shared Inertia `auth.can` carries gate flags the UI needs (`manageReviews`).

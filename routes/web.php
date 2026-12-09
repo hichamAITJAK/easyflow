@@ -4,10 +4,6 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Auth\AccountStatusController;
 use App\Http\Controllers\Auth\GoogleLoginController;
 use App\Http\Controllers\Commissions\CommissionEntryController;
-use App\Http\Controllers\Creatives\ContentRequestController;
-use App\Http\Controllers\Creatives\CreativeCommissionController;
-use App\Http\Controllers\Creatives\CreativeController;
-use App\Http\Controllers\Creatives\CreativeProductController;
 use App\Http\Controllers\Customers\CustomerController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\DeliveryCouriers\DeliveryAccountController;
@@ -39,8 +35,6 @@ use App\Http\Controllers\SuperAdmin\BusinessAccessController;
 use App\Http\Controllers\SuperAdmin\BusinessController as SuperAdminBusinessController;
 use App\Http\Controllers\SuperAdmin\CashTrackingController as SuperAdminCashTrackingController;
 use App\Http\Controllers\SuperAdmin\CourierController;
-use App\Http\Controllers\SuperAdmin\CreativeController as SuperAdminCreativeController;
-use App\Http\Controllers\SuperAdmin\CreativeEditorController;
 use App\Http\Controllers\SuperAdmin\DashboardController as SuperAdminDashboardController;
 use App\Http\Controllers\SuperAdmin\FulfilmentManagerController as SuperAdminFulfilmentManagerController;
 use App\Http\Controllers\SuperAdmin\PlatformController;
@@ -128,21 +122,6 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'verifie
         Route::post('/{accountManager}/salary', [SuperAdminFulfilmentManagerController::class, 'recordSalary'])->name('salary');
     });
 
-    // Creatives: products, the review queue and editor pay. Platform-wide:
-    // products and editors belong to no business.
-    Route::prefix('creatives')->name('creatives.')->group(function () {
-        Route::get('/', [SuperAdminCreativeController::class, 'index'])->name('index');
-        Route::post('/products', [CreativeProductController::class, 'store'])->name('products.store');
-        Route::put('/products/{product}', [CreativeProductController::class, 'update'])->name('products.update');
-        Route::put('/products/{product}/status', [CreativeProductController::class, 'updateStatus'])->name('products.status');
-        Route::post('/requests', [ContentRequestController::class, 'store'])->name('requests.store');
-        Route::put('/requests/{contentRequest}', [ContentRequestController::class, 'update'])->name('requests.update');
-        Route::delete('/requests/{contentRequest}', [ContentRequestController::class, 'destroy'])->name('requests.destroy');
-        Route::post('/requests/{contentRequest}/edits', [ContentRequestController::class, 'edits'])->name('requests.edits');
-        Route::post('/requests/{contentRequest}/validate', [ContentRequestController::class, 'validateWork'])->name('requests.validate');
-        Route::put('/commissions/{entry}/pay', [ContentRequestController::class, 'pay'])->name('commissions.pay');
-    });
-
     // Product research: cards given to fulfilment managers, a product to
     // find for a test or a sample. The shared part is under research.*.
     Route::prefix('research')->name('research.')->group(function () {
@@ -151,26 +130,6 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'verifie
         Route::get('/{task}', [ResearchController::class, 'show'])->name('show');
         Route::put('/{task}', [ResearchController::class, 'update'])->middleware('can:manage-research')->name('update');
         Route::delete('/{task}', [ResearchController::class, 'destroy'])->middleware('can:manage-research')->name('destroy');
-    });
-
-    // Creatives editors: platform people, each with what he is owed.
-    Route::prefix('creative-editors')->name('creative-editors.')->group(function () {
-        Route::get('/', [CreativeEditorController::class, 'index'])->name('index');
-        Route::get('/create', [CreativeEditorController::class, 'create'])->name('create');
-        Route::post('/', [CreativeEditorController::class, 'store'])->name('store');
-        Route::get('/{editor}/edit', [CreativeEditorController::class, 'edit'])->name('edit');
-        Route::patch('/{editor}', [CreativeEditorController::class, 'update'])->name('update');
-    });
-
-    // Creatives editors' pay: the commissions and invoices screen a business
-    // has for its agents, on the platform's own ledger.
-    Route::prefix('creative-commissions')->name('creative-commissions.')->group(function () {
-        Route::get('/', [CreativeCommissionController::class, 'index'])->name('index');
-        Route::post('/invoices', [CreativeCommissionController::class, 'generateInvoice'])->name('invoices.store');
-        Route::post('/invoices/from-filters', [CreativeCommissionController::class, 'generateInvoicesFromFilters'])->name('invoices.from-filters');
-        Route::patch('/invoices/{invoice}/paid', [CreativeCommissionController::class, 'markInvoicePaid'])->name('invoices.paid');
-        Route::get('/invoices/{invoice}', [CreativeCommissionController::class, 'showInvoice'])->name('invoices.show');
-        Route::get('/invoices/{invoice}/download', [CreativeCommissionController::class, 'downloadInvoice'])->name('invoices.download');
     });
 
     // E-commerce platforms and delivery couriers are edit-only: their slugs
@@ -271,7 +230,6 @@ Route::middleware(['auth', 'verified'])->get('dashboard', function (Request $req
             ? redirect()->route('fulfilment-manager.dashboard')
             : redirect()->route('fulfillment.index'),
         UserRole::FULFILMENT_AGENT => redirect()->route('fulfillment.index'),
-        UserRole::CREATIVES_EDITOR => redirect()->route('creatives.index'),
         default => $controller->index($request),
     };
 })->name('dashboard');
@@ -397,14 +355,14 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
 
     // No use-operations-app gate: fulfilment agents track parcels too.
     // The controller scopes what each role sees.
-    Route::prefix('parcels')->name('parcels.')->middleware('can:use-logistics')->group(function () {
+    Route::prefix('parcels')->name('parcels.')->group(function () {
         Route::get('/', [ParcelController::class, 'index'])->name('index');
     });
 
     // No use-operations-app gate: fulfilment agents read the catalogue
     // too, to keep stock counts right. The controller scopes what each
     // role sees.
-    Route::prefix('products')->name('products.')->middleware('can:use-logistics')->group(function () {
+    Route::prefix('products')->name('products.')->group(function () {
         // Read-only: agents see the catalogue, scoped to their AgentScope
         // grants by the controller. Everything that writes sits behind
         // `manage-products` / `manage-inventory` below.
@@ -484,20 +442,6 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
         Route::post('/generate', [ReportController::class, 'generate'])->name('generate');
     });
 
-});
-
-// A creatives editor's own Creatives screen: his requests, his pay and
-// his invoices.
-// Outside the tenant app: he belongs to no business. The super admin runs
-// the module from the platform (super-admin.creatives.*).
-Route::prefix('creatives')->name('creatives.')->middleware(['auth', 'verified', 'can:use-creatives'])->group(function () {
-    Route::get('/', [CreativeController::class, 'index'])->name('index');
-    Route::post('/requests/{contentRequest}/push', [ContentRequestController::class, 'push'])->name('requests.push');
-    Route::put('/requests/{contentRequest}/push', [ContentRequestController::class, 'pushUpdate'])->name('requests.pushUpdate');
-    Route::post('/pushes', [ContentRequestController::class, 'selfPush'])->name('pushes.store');
-    Route::get('/commissions', [CreativeCommissionController::class, 'index'])->name('commissions.index');
-    Route::get('/commissions/invoices/{invoice}', [CreativeCommissionController::class, 'showInvoice'])->name('commissions.invoices.show');
-    Route::get('/commissions/invoices/{invoice}/download', [CreativeCommissionController::class, 'downloadInvoice'])->name('commissions.invoices.download');
 });
 
 require __DIR__.'/settings.php';

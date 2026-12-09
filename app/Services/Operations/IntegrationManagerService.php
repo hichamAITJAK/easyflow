@@ -12,6 +12,7 @@ use App\Services\Operations\Couriers\AmeexService;
 use App\Services\Operations\Couriers\ColiixService;
 use App\Services\Operations\Couriers\ForceLogService;
 use App\Services\Operations\Couriers\HavanaService;
+use App\Services\Operations\Couriers\OlivraisonService;
 use App\Services\Operations\Couriers\OnesstaService;
 use App\Services\Operations\Couriers\OzonExpressService;
 use App\Services\Operations\Couriers\SenditService;
@@ -71,6 +72,7 @@ class IntegrationManagerService
             Courier::AMEEX => new AmeexService($account),
             Courier::ONESSTA => new OnesstaService($account),
             Courier::HAVANA => new HavanaService($account),
+            Courier::OLIVRAISON => new OlivraisonService($account),
             default => throw new InvalidArgumentException("No courier service is available for [{$courier->value}] yet."),
         };
     }

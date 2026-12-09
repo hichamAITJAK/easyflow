@@ -133,10 +133,9 @@ export default function UsersIndex({
                 getInitials,
                 onEdit: handleEdit,
                 onDelete: setDeletingUser,
-                role: tab,
                 workload,
             }),
-        [getInitials, tab, workload],
+        [getInitials, workload],
     );
 
     const table = useReactTable({

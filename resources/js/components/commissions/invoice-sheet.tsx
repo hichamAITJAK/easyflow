@@ -120,7 +120,7 @@ function Meta({
  */
 /**
  * Where an invoice is read, paid and downloaded. A business's invoices by
- * default; the platform's creatives invoices pass their own.
+ * default.
  */
 export type InvoiceEndpoints = {
     show: (id: number) => string;

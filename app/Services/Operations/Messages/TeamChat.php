@@ -30,7 +30,6 @@ use Illuminate\Support\Facades\Storage;
  *    but its two people.
  *  - The super admin, with a business open, reads every conversation of
  *    that business (the account manager's included) without taking part.
- *  - Creatives editors are not part of it.
  *
  * A conversation belongs to the business of whichever of the two is a
  * business's own person. Between the super admin and an account manager

@@ -54,7 +54,7 @@ test('the super admin opens a business and works in it as its admin', function (
     $this->actingAs($owner)->get(route('settlements.index'))->assertOk();
     $this->actingAs($owner)->get(route('reviews.index'))->assertOk();
     // The business's own products (stores and manual): he browses and
-    // edits them like its admin. Not the Creatives products.
+    // edits them like its admin.
     $this->actingAs($owner)->get(route('products.index'))->assertOk();
     $this->actingAs($owner)->get(route('products.create'))->assertOk();
 
@@ -86,20 +86,18 @@ test('the business admin cannot touch the super admin who has his business open'
         ->assertInertia(fn ($page) => $page->where('users', fn ($users) => collect($users)->doesntContain('id', $owner->id)));
 });
 
-test('reviews and creatives are gone from the business admin', function () {
+test('reviews are gone from the business admin', function () {
     $admin = makeBusinessUser();
 
     $this->actingAs($admin)->get(route('reviews.index'))->assertForbidden();
-    $this->actingAs($admin)->get(route('creatives.index'))->assertForbidden();
     $this->actingAs($admin)->get(route('dashboard'))->assertInertia(fn ($page) => $page
         ->where('auth.can.manageReviews', false));
 
-    // The account manager keeps reviews inside his business, not creatives.
+    // The account manager keeps reviews inside his business.
     $manager = managerOf($admin->business_id);
     app(AccountManagerService::class)->open($manager, Business::findOrFail($admin->business_id));
 
     $this->actingAs($manager->fresh())->get(route('reviews.index'))->assertOk();
-    $this->actingAs($manager->fresh())->get(route('creatives.index'))->assertForbidden();
 });
 
 // ------------------------------------------------------------ messages

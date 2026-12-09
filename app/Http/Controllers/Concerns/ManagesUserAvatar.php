@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 /**
- * The photo of a platform person's form (creatives editor, account
+ * The photo of a platform person's form (account manager, fulfilment
  * manager): an upload, one of the preset avatars, or none. Same rules as a
  * business's Team page.
  */

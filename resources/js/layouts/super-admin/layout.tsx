@@ -4,15 +4,12 @@ import {
     Briefcase,
     Building2,
     Calculator,
-    Clapperboard,
     LayoutDashboard,
-    Palette,
     MessagesSquare,
     PackageSearch,
     ShieldCheck,
     Store,
     Truck,
-    Wallet,
     Warehouse,
 } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
@@ -43,9 +40,6 @@ import {
 import { index as accountManagersIndex } from '@/routes/super-admin/account-managers';
 import { index as businessesIndex } from '@/routes/super-admin/businesses';
 import { index as couriersIndex } from '@/routes/super-admin/couriers';
-import { index as creativeCommissionsIndex } from '@/routes/super-admin/creative-commissions';
-import { index as creativeEditorsIndex } from '@/routes/super-admin/creative-editors';
-import { index as creativesIndex } from '@/routes/super-admin/creatives';
 import { index as fulfilmentManagersIndex } from '@/routes/super-admin/fulfilment-managers';
 import { index as platformsIndex } from '@/routes/super-admin/platforms';
 import { index as researchIndex } from '@/routes/super-admin/research';
@@ -62,12 +56,6 @@ const navItems: NavItem[] = [
         group: 'Sales',
         href: businessesIndex(),
         icon: Building2,
-    },
-    {
-        title: 'Creatives',
-        group: 'Catalog',
-        href: creativesIndex(),
-        icon: Clapperboard,
     },
     {
         title: 'Product research',
@@ -94,18 +82,6 @@ const navItems: NavItem[] = [
         group: 'Team',
         href: fulfilmentManagersIndex(),
         icon: Warehouse,
-    },
-    {
-        title: 'Creative editors',
-        group: 'Team',
-        href: creativeEditorsIndex(),
-        icon: Palette,
-    },
-    {
-        title: 'Commissions',
-        group: 'Team',
-        href: creativeCommissionsIndex(),
-        icon: Wallet,
     },
     {
         title: 'Cash tracking',

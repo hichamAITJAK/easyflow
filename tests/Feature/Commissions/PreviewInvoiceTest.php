@@ -106,11 +106,10 @@ test('guests cannot preview an invoice', function () {
 
 test('an agent previews their own invoice', function () {
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
-    // Creatives editors are paid by the platform, not through invoices.
-    $editor = makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT, 'business_id' => $admin->business_id]);
-    $invoice = makePreviewInvoice($admin->business_id, $editor->id);
+    $agent = makeBusinessUser(['role' => UserRole::CONFIRMATION_AGENT, 'business_id' => $admin->business_id]);
+    $invoice = makePreviewInvoice($admin->business_id, $agent->id);
 
-    $this->actingAs($editor)
+    $this->actingAs($agent)
         ->getJson(route('commission-entries.invoices.show', $invoice))
         ->assertOk()
         ->assertJsonPath('invoice_number', $invoice->invoice_number);

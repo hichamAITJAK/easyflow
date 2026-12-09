@@ -9,12 +9,14 @@ use App\Models\DeleveryCourrierCity;
 use App\Models\DeliveryAccount;
 use App\Models\DeliveryCourrier;
 use App\Services\Connectivity\ForceLog\ForceLogClient;
+use App\Services\Connectivity\Olivraison\OlivraisonClient;
 use App\Services\Connectivity\Onessta\OnesstaClient;
 use App\Services\Connectivity\OzonExpress\OzonExpressClient;
 use App\Services\Connectivity\Sendit\AuthService;
 use App\Services\Connectivity\Sendit\DistrictService;
 use App\Services\Operations\Couriers\CourierTariffService;
 use App\Services\Operations\Couriers\HavanaService;
+use App\Services\Operations\Couriers\OlivraisonService;
 use App\Services\Operations\Couriers\OnesstaService;
 use Illuminate\Console\Command;
 use RuntimeException;
@@ -66,6 +68,7 @@ class SyncCourierCitiesCommand extends Command
                     Courier::ONESSTA => $this->syncOnessta(),
                     // No cities API: the list is Havana's own export file.
                     Courier::HAVANA => HavanaService::upsertCities(),
+                    Courier::OLIVRAISON => $this->syncOlivraison(),
                     default => throw new RuntimeException('no cities API is wired up for this courier yet'),
                 };
 
@@ -265,6 +268,39 @@ class SyncCourierCitiesCommand extends Command
         }
 
         return OnesstaService::upsertCities((new OnesstaClient($token, $clientId, $apiKey))->getCities());
+    }
+
+    /**
+     * Fetch Olivraison's cities and save them.
+     *
+     * The list is authenticated. The OLIVRAISON_API_KEY /
+     * OLIVRAISON_SECRET_KEY pair is used when set (so the list exists
+     * before anyone connects); otherwise any connected Olivraison
+     * account's keys do, since the city names are the same for everyone.
+     *
+     * @throws RuntimeException if no keys are available.
+     */
+    protected function syncOlivraison(): int
+    {
+        $apiKey = (string) config('services.olivraison.api_key');
+        $secretKey = (string) config('services.olivraison.secret_key');
+
+        if (! $apiKey || ! $secretKey) {
+            $account = DeliveryAccount::withoutGlobalScopes()
+                ->whereHas('courier', fn ($query) => $query->where('slug', Courier::OLIVRAISON->value))
+                ->where('status', DeliveryAccountStatus::ACTIVE)
+                ->first();
+
+            $credentials = $account ? (json_decode((string) $account->api_credentials, true) ?? []) : [];
+            $apiKey = (string) ($credentials['api_key'] ?? '');
+            $secretKey = (string) ($credentials['secret_key'] ?? '');
+        }
+
+        if (! $apiKey || ! $secretKey) {
+            throw new RuntimeException('set OLIVRAISON_API_KEY / OLIVRAISON_SECRET_KEY, or connect an Olivraison account first');
+        }
+
+        return OlivraisonService::upsertCities((new OlivraisonClient($apiKey, $secretKey))->getCities());
     }
 
     /**
