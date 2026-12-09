@@ -480,11 +480,7 @@ function PaneBody({
     const tracking = [...(order.courier_tracking_events ?? [])].reverse();
     const attempts = order.call_attempts;
     const history = order.customer_history;
-    const courierName =
-        order.delivery_account?.courier?.name ??
-        (order.delivery_guy
-            ? t('Own delivery · :name', { name: order.delivery_guy.name })
-            : null);
+    const courierName = order.delivery_account?.courier?.name ?? null;
 
     return (
         <div ref={paneRef} className="@container flex h-full flex-col">

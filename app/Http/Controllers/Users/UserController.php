@@ -9,7 +9,6 @@ use App\Http\Controllers\Concerns\SyncsAgentCompensation;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRequest;
-use App\Models\DeliveryCashSettlement;
 use App\Models\Order;
 use App\Models\PerformanceTarget;
 use App\Models\Product;
@@ -40,6 +39,7 @@ class UserController extends Controller
         $users = User::query()
             ->where('business_id', $businessId)
             ->whereNotIn('role', [UserRole::SUPER_ADMIN, UserRole::ADMIN])
+            ->when($this->fulfilmentOnly($request), fn ($query) => $query->where('role', UserRole::FULFILMENT_AGENT))
             ->with(['commissionRules.store', 'commissionRules.product', 'performanceTargets', 'agentScopes.store', 'agentScopes.product'])
             ->orderBy('name')
             ->get();
@@ -91,40 +91,6 @@ class UserController extends Controller
                 ->get()
             : collect();
 
-        // Delivery guys: parcels to collect / on the road, and the COD cash
-        // they are holding (delivered, not yet handed over).
-        $delivery = $users->contains('role', UserRole::DELIVERY_GUY)
-            ? Order::where('business_id', $businessId)
-                ->whereNotNull('delivery_guy_id')
-                ->where(fn ($query) => $query
-                    ->whereIn('delivery_status', [
-                        OrderDeliveryStatus::READY_FOR_PICKUP,
-                        OrderDeliveryStatus::OUT_FOR_DELIVERY,
-                        OrderDeliveryStatus::POSTPONED,
-                        OrderDeliveryStatus::DELIVERY_ATTEMPT_FAILED,
-                    ])
-                    ->orWhere(fn ($query) => $query->where('delivery_status', OrderDeliveryStatus::DELIVERED)->whereNull('delivery_cash_settlement_id')))
-                ->toBase()
-                ->selectRaw("delivery_guy_id,
-                    sum(case when delivery_status = 'ready_for_pickup' then 1 else 0 end) as to_collect,
-                    sum(case when delivery_status in ('out_for_delivery', 'postponed', 'delivery_attempt_failed') then 1 else 0 end) as on_road,
-                    coalesce(sum(case when delivery_status = 'delivered' then total_amount - coalesce(delivery_cost, 0) else 0 end), 0) as cash_owed")
-                ->groupBy('delivery_guy_id')
-                ->get()
-                ->keyBy('delivery_guy_id')
-            : collect();
-
-        // What each delivery guy's last hand-over left open.
-        $carried = $users->contains('role', UserRole::DELIVERY_GUY)
-            ? DeliveryCashSettlement::where('business_id', $businessId)
-                ->whereIn('id', fn ($query) => $query->selectRaw('max(id)')
-                    ->from('delivery_cash_settlements')
-                    ->where('business_id', $businessId)
-                    ->groupBy('user_id'))
-                ->pluck('balance_after', 'user_id')
-                ->map(fn ($value) => (float) $value)
-            : collect();
-
         $workload = [];
 
         foreach ($users as $user) {
@@ -150,15 +116,6 @@ class UserController extends Controller
                     'toPrepare' => $count(OrderDeliveryStatus::AWAITING_PICKUP),
                     'returns' => $count(OrderDeliveryStatus::RETURNED_IN_TRANSIT),
                 ];
-            } elseif ($user->role === UserRole::DELIVERY_GUY) {
-                $row = $delivery->get($user->id);
-
-                $workload[$user->id] = [
-                    'toCollect' => (int) ($row->to_collect ?? 0),
-                    'onRoad' => (int) ($row->on_road ?? 0),
-                    // Plus what his last hand-over left open.
-                    'cashOwed' => round((float) ($row->cash_owed ?? 0) + $carried->get($user->id, 0.0), 2),
-                ];
             }
         }
 
@@ -173,8 +130,12 @@ class UserController extends Controller
         $businessId = $request->user()->business_id;
         $role = $request->query('role', 'confirmation_agent');
 
-        if (! in_array($role, ['confirmation_agent', 'fulfilment_agent', 'delivery_guy'])) {
+        if (! in_array($role, ['confirmation_agent', 'fulfilment_agent'])) {
             $role = 'confirmation_agent';
+        }
+
+        if ($this->fulfilmentOnly($request)) {
+            $role = 'fulfilment_agent';
         }
 
         return Inertia::render('users/create', [
@@ -235,7 +196,8 @@ class UserController extends Controller
      */
     public function edit(Request $request, User $user): Response
     {
-        $this->refuseAccountManager($user);
+        $this->refuseStaff($user);
+        $this->keepToFulfilment($request, $user);
         abort_unless($user->business_id === $request->user()->business_id, 403);
 
         $user->load(['commissionRules.store', 'commissionRules.product', 'performanceTargets', 'agentScopes.store', 'agentScopes.product']);
@@ -259,7 +221,8 @@ class UserController extends Controller
      */
     public function update(UpdateUserRequest $request, User $user): RedirectResponse
     {
-        $this->refuseAccountManager($user);
+        $this->refuseStaff($user);
+        $this->keepToFulfilment($request, $user);
         abort_unless($user->business_id === $request->user()->business_id, 403);
 
         $data = $request->validated();
@@ -312,7 +275,8 @@ class UserController extends Controller
      */
     public function destroy(Request $request, User $user): RedirectResponse
     {
-        $this->refuseAccountManager($user);
+        $this->refuseStaff($user);
+        $this->keepToFulfilment($request, $user);
         abort_unless($user->business_id === $request->user()->business_id, 403);
         abort_if($user->id === $request->user()->id, 403, __('You cannot delete your own account.'));
 
@@ -380,13 +344,27 @@ class UserController extends Controller
     }
 
     /**
-     * An account manager is platform staff, not one of the business's
-     * users. While he has a business open his business_id reads as that
-     * business, so the ownership check below would let its admin edit or
-     * delete him by guessing his id: answer as if he did not exist.
+     * Platform staff (account manager, super admin) are not the business's
+     * users. While one has a business open his business_id reads as that
+     * business, so the ownership check would let its admin edit or delete
+     * him by guessing his id: answer as if he did not exist.
      */
-    private function refuseAccountManager(User $user): void
+    private function refuseStaff(User $user): void
     {
-        abort_if($user->role === UserRole::ACCOUNT_MANAGER, 404);
+        abort_if($user->role->isPlatform(), 404);
+    }
+
+    /**
+     * A fulfilment manager runs the fulfilment agents of the business he
+     * has open, and nobody else on its team.
+     */
+    private function fulfilmentOnly(Request $request): bool
+    {
+        return $request->user()->role === UserRole::FULFILMENT_MANAGER;
+    }
+
+    private function keepToFulfilment(Request $request, User $user): void
+    {
+        abort_if($this->fulfilmentOnly($request) && $user->role !== UserRole::FULFILMENT_AGENT, 404);
     }
 }

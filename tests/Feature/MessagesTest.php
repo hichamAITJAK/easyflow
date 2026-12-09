@@ -50,11 +50,11 @@ function say(User $from, User $to, array $payload): TestResponse
 
 // ------------------------------------------------------------ who talks
 
-test('an admin writes to a confirmer: the conversation is created with the first message', function () {
-    $admin = chatUser(UserRole::ADMIN);
-    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
+test('a confirmer writes to a colleague: the conversation is created with the first message', function () {
+    $lead = chatUser(UserRole::CONFIRMATION_AGENT);
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $lead->business_id);
 
-    say($admin, $agent, ['body' => '  How many callbacks today?  '])
+    say($lead, $agent, ['body' => '  How many callbacks today?  '])
         ->assertCreated()
         ->assertJsonPath('message.body', 'How many callbacks today?')
         ->assertJsonPath('conversation.other.id', $agent->id);
@@ -64,7 +64,7 @@ test('an admin writes to a confirmer: the conversation is created with the first
     // The agent has one waiting; opening the conversation reads it.
     $this->actingAs($agent)->getJson(route('messages.unread'))->assertJsonPath('unread', 1);
 
-    $this->actingAs($agent)->getJson(route('messages.thread', ['user' => $admin->id]))
+    $this->actingAs($agent)->getJson(route('messages.thread', ['user' => $lead->id]))
         ->assertOk()
         ->assertJsonCount(1, 'messages')
         ->assertJsonPath('can_write', true)
@@ -73,13 +73,33 @@ test('an admin writes to a confirmer: the conversation is created with the first
     $this->actingAs($agent)->getJson(route('messages.unread'))->assertJsonPath('unread', 0);
 
     // The same two people never get a second conversation.
-    say($agent, $admin, ['body' => '14'])->assertCreated();
+    say($agent, $lead, ['body' => '14'])->assertCreated();
     expect(Conversation::withoutGlobalScopes()->count())->toBe(1);
+});
+
+test('the business admin has no messages: he neither writes, reads nor is written to', function () {
+    $admin = chatUser(UserRole::ADMIN);
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
+    $manager = chatManager($admin->business_id);
+
+    $this->actingAs($admin)->get(route('messages.index'))->assertForbidden();
+    $this->actingAs($admin)->getJson(route('messages.unread'))->assertForbidden();
+    say($admin, $agent, ['body' => 'Hello'])->assertForbidden();
+
+    // Nobody can reach him, and nobody is offered him.
+    say($agent, $admin, ['body' => 'Hello'])->assertForbidden();
+    say($manager, $admin, ['body' => 'Hello'])->assertForbidden();
+    say(superAdmin(), $admin, ['body' => 'Hello'])->assertForbidden();
+
+    $this->actingAs($agent)->get(route('messages.index'))
+        ->assertInertia(fn ($page) => $page->where('contacts', fn ($contacts) => ! collect($contacts)->pluck('id')->contains($admin->id)));
+    $this->actingAs($manager)->get(route('messages.index'))
+        ->assertInertia(fn ($page) => $page->where('contacts', fn ($contacts) => ! collect($contacts)->pluck('id')->contains($admin->id)));
 });
 
 test('team members write to each other', function () {
     $agent = chatUser(UserRole::CONFIRMATION_AGENT);
-    $driver = chatUser(UserRole::DELIVERY_GUY, $agent->business_id);
+    $driver = chatUser(UserRole::FULFILMENT_AGENT, $agent->business_id);
     $packer = chatUser(UserRole::FULFILMENT_AGENT, $agent->business_id);
 
     say($agent, $driver, ['body' => 'Call her before you arrive.'])->assertCreated();
@@ -87,15 +107,11 @@ test('team members write to each other', function () {
 });
 
 test('the account manager writes to everyone in his business; the team answers but does not write first', function () {
-    $admin = chatUser(UserRole::ADMIN);
-    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
-    $driver = chatUser(UserRole::DELIVERY_GUY, $admin->business_id);
-    $packer = chatUser(UserRole::FULFILMENT_AGENT, $admin->business_id);
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT);
+    $driver = chatUser(UserRole::FULFILMENT_AGENT, $agent->business_id);
+    $packer = chatUser(UserRole::FULFILMENT_AGENT, $agent->business_id);
     $stranger = chatUser(UserRole::CONFIRMATION_AGENT);
-    $manager = chatManager($admin->business_id);
-
-    say($manager, $admin, ['body' => 'Your return rate went up.'])->assertCreated();
-    say($admin, $manager, ['body' => 'I am looking at it.'])->assertCreated();
+    $manager = chatManager($agent->business_id);
 
     // The team does not write first to him, and is not offered him.
     say($agent, $manager, ['body' => 'Hello'])->assertForbidden();
@@ -117,22 +133,15 @@ test('the account manager writes to everyone in his business; the team answers b
     // Never another business's people.
     say($manager, $stranger, ['body' => 'Hello'])->assertForbidden();
 
-    // He is offered the whole team; the admin is offered him.
+    // He is offered the whole team.
     $this->actingAs($manager)->get(route('messages.index'))
         ->assertInertia(fn ($page) => $page->where('contacts', fn ($contacts) => collect($contacts)->pluck('id')->sort()->values()->all()
-            === collect([$admin->id, $agent->id, $driver->id, $packer->id])->sort()->values()->all()));
-
-    $this->actingAs($admin)->get(route('messages.index'))
-        ->assertInertia(fn ($page) => $page->where('contacts', fn ($contacts) => collect($contacts)->pluck('id')->contains($manager->id)));
+            === collect([$agent->id, $driver->id, $packer->id])->sort()->values()->all()));
 
     // From his own menu too, each named with the business.
     $this->actingAs($manager)->get(route('manager.messages'))
         ->assertInertia(fn ($page) => $page->where('contacts', fn ($contacts) => collect($contacts)->pluck('business', 'id')->sortKeys()->all()
-            === collect([$admin->id => 'Acme', $agent->id => 'Acme', $driver->id => 'Acme', $packer->id => 'Acme'])->sortKeys()->all()));
-
-    // His conversations with the team stay between the two: the admin
-    // does not find them in the team's.
-    $this->actingAs($admin)->getJson(route('messages.feed', ['scope' => 'team']))->assertJsonCount(0, 'conversations');
+            === collect([$agent->id => 'Acme', $driver->id => 'Acme', $packer->id => 'Acme'])->sortKeys()->all()));
 
     // A business given to someone else: the agent can no longer answer.
     app(AccountManagerService::class)->assign($manager, []);
@@ -140,84 +149,65 @@ test('the account manager writes to everyone in his business; the team answers b
 });
 
 test('nobody writes outside their business', function () {
-    $admin = chatUser(UserRole::ADMIN);
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT);
     $stranger = chatUser(UserRole::CONFIRMATION_AGENT);
 
-    say($admin, $stranger, ['body' => 'Hello'])->assertForbidden();
+    say($agent, $stranger, ['body' => 'Hello'])->assertForbidden();
 
-    $this->actingAs($admin)->getJson(route('messages.thread', ['user' => $stranger->id]))->assertNotFound();
+    $this->actingAs($agent)->getJson(route('messages.thread', ['user' => $stranger->id]))->assertNotFound();
 });
 
 test('an empty message is refused', function () {
-    $admin = chatUser(UserRole::ADMIN);
-    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
+    $lead = chatUser(UserRole::CONFIRMATION_AGENT);
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $lead->business_id);
 
-    say($admin, $agent, ['body' => '   '])->assertStatus(422)->assertJsonValidationErrors('body');
+    say($lead, $agent, ['body' => '   '])->assertStatus(422)->assertJsonValidationErrors('body');
 
     expect(Conversation::withoutGlobalScopes()->count())->toBe(0);
 });
 
 // ------------------------------------------------------------ who reads
 
-test('the admin reads a conversation between two of his team, without taking part', function () {
-    $admin = chatUser(UserRole::ADMIN);
-    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
-    $driver = chatUser(UserRole::DELIVERY_GUY, $admin->business_id);
-    $other = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
-    $outsider = chatUser(UserRole::ADMIN);
+test('the account manager reads a conversation between two of the team, without taking part', function () {
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT);
+    $driver = chatUser(UserRole::FULFILMENT_AGENT, $agent->business_id);
+    $other = chatUser(UserRole::CONFIRMATION_AGENT, $agent->business_id);
+    $outsider = chatUser(UserRole::CONFIRMATION_AGENT);
+    $manager = chatManager($agent->business_id);
 
     $id = say($agent, $driver, ['body' => 'She paid 220 MAD in cash.'])->json('message.id');
-    $conversation = Conversation::withoutGlobalScopes()->firstOrFail();
+    say($manager, $other, ['body' => 'Between us.'])->assertCreated();
+    $conversation = Conversation::withoutGlobalScopes()->orderBy('id')->firstOrFail();
 
-    $this->actingAs($admin)->getJson(route('messages.feed', ['scope' => 'team']))
+    // The team conversation only: his own is not "the team's".
+    $this->actingAs($manager)->getJson(route('messages.feed', ['scope' => 'team']))
         ->assertOk()
         ->assertJsonCount(1, 'conversations')
         ->assertJsonPath('conversations.0.mine', false)
         ->assertJsonCount(2, 'conversations.0.people');
 
-    $this->actingAs($admin)->getJson(route('messages.thread', ['conversation' => $conversation->id]))
+    $this->actingAs($manager)->getJson(route('messages.thread', ['conversation' => $conversation->id]))
         ->assertOk()
         ->assertJsonPath('messages.0.body', 'She paid 220 MAD in cash.')
         ->assertJsonPath('can_write', false)
         ->assertJsonPath('messages.0.can_delete', false);
 
-    // Reading is all: the admin cannot delete in it, and it stays unread
-    // for the driver.
-    $this->actingAs($admin)->postJson(route('messages.items.delete', $id))->assertForbidden();
+    // Reading is all: he cannot delete in it, and it stays unread for the driver.
+    $this->actingAs($manager)->postJson(route('messages.items.delete', $id))->assertForbidden();
     $this->actingAs($driver)->getJson(route('messages.unread'))->assertJsonPath('unread', 1);
 
-    // A colleague, and another business's admin, cannot.
+    // A colleague, and another business's people, cannot.
     $this->actingAs($other)->getJson(route('messages.thread', ['conversation' => $conversation->id]))->assertNotFound();
-    $this->actingAs($other)->getJson(route('messages.feed', ['scope' => 'team']))->assertJsonCount(0, 'conversations');
-    $this->actingAs($outsider)->getJson(route('messages.thread', ['conversation' => $conversation->id]))->assertNotFound();
-});
-
-test('the account manager reads the team conversations of the business he has open', function () {
-    $admin = chatUser(UserRole::ADMIN);
-    $secondAdmin = chatUser(UserRole::ADMIN, $admin->business_id);
-    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
-    $manager = chatManager($admin->business_id);
-
-    say($admin, $agent, ['body' => 'Priority to orders over 300 MAD.'])->assertCreated();
-    say($manager, $admin, ['body' => 'Between us.'])->assertCreated();
-
-    $this->actingAs($manager)->getJson(route('messages.feed', ['scope' => 'team']))
+    $this->actingAs($other)->getJson(route('messages.feed', ['scope' => 'team']))
         ->assertJsonCount(1, 'conversations')
-        ->assertJsonPath('conversations.0.mine', false);
-
-    // His own conversation with an admin is not a team conversation:
-    // another admin does not read it.
-    $this->actingAs($secondAdmin)->getJson(route('messages.feed', ['scope' => 'team']))
-        ->assertJsonCount(1, 'conversations');
-
-    $private = Conversation::withoutGlobalScopes()->where('user_high_id', $manager->id)->orWhere('user_low_id', $manager->id)->firstOrFail();
-    $this->actingAs($secondAdmin)->getJson(route('messages.thread', ['conversation' => $private->id]))->assertNotFound();
+        ->assertJsonPath('conversations.0.mine', true);
+    $this->actingAs($outsider)->getJson(route('messages.thread', ['conversation' => $conversation->id]))->assertNotFound();
 });
 
 // ------------------------------------------------------------ edit, delete
 
 test('a message is edited for a few minutes only, and the first text is kept', function () {
-    $admin = chatUser(UserRole::ADMIN);
+    $admin = chatUser(UserRole::CONFIRMATION_AGENT);
     $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
 
     $sent = say($admin, $agent, ['body' => 'Building 3'])->assertCreated();
@@ -247,8 +237,8 @@ test('a message is edited for a few minutes only, and the first text is kept', f
 });
 
 test('editing from the account manager inbox keeps an attached order from another managed business', function () {
-    $first = chatUser(UserRole::ADMIN);
-    $second = chatUser(UserRole::ADMIN);
+    $first = chatUser(UserRole::CONFIRMATION_AGENT);
+    $second = chatUser(UserRole::CONFIRMATION_AGENT);
     $manager = chatManager($second->business_id);
     $service = app(AccountManagerService::class);
     $service->assign($manager, [$first->business_id => 5, $second->business_id => 5]);
@@ -269,10 +259,11 @@ test('editing from the account manager inbox keeps an attached order from anothe
 });
 
 test('deleting a message leaves a line in its place and removes its photo', function () {
-    $admin = chatUser(UserRole::ADMIN);
-    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
+    $colleague = chatUser(UserRole::FULFILMENT_AGENT);
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $colleague->business_id);
+    $manager = chatManager($agent->business_id);
 
-    $id = say($agent, $admin, ['body' => 'Wrong photo', 'image' => UploadedFile::fake()->image('door.jpg', 800, 600)])->json('message.id');
+    $id = say($agent, $colleague, ['body' => 'Wrong photo', 'image' => UploadedFile::fake()->image('door.jpg', 800, 600)])->json('message.id');
     $path = Message::findOrFail($id)->image_path;
     Storage::disk(Message::DISK)->assertExists($path);
 
@@ -283,24 +274,24 @@ test('deleting a message leaves a line in its place and removes its photo', func
         ->assertJsonPath('message.image', null);
 
     Storage::disk(Message::DISK)->assertMissing($path);
-    $this->actingAs($admin)->get(route('messages.items.image', $id))->assertNotFound();
+    $this->actingAs($colleague)->get(route('messages.items.image', $id))->assertNotFound();
 
-    // In his own conversations the admin may delete what others wrote;
-    // a team member may not.
-    $fromAdmin = say($admin, $agent, ['body' => 'Mine'])->json('message.id');
-    $this->actingAs($agent)->postJson(route('messages.items.delete', $fromAdmin))->assertForbidden();
+    // In his own conversations the account manager may delete what others
+    // wrote; a team member may not.
+    $fromManager = say($manager, $agent, ['body' => 'Mine'])->json('message.id');
+    $this->actingAs($agent)->postJson(route('messages.items.delete', $fromManager))->assertForbidden();
 
-    $fromAgent = say($agent, $admin, ['body' => 'Not for here'])->json('message.id');
-    $this->actingAs($admin)->postJson(route('messages.items.delete', $fromAgent))->assertOk();
+    $fromAgent = say($agent, $manager, ['body' => 'Not for here'])->json('message.id');
+    $this->actingAs($manager)->postJson(route('messages.items.delete', $fromAgent))->assertOk();
 });
 
 // ------------------------------------------------------------ photos
 
 test('a photo is kept off the public disk and served only to those who read the conversation', function () {
-    $admin = chatUser(UserRole::ADMIN);
+    $admin = chatUser(UserRole::CONFIRMATION_AGENT);
     $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
-    $colleague = chatUser(UserRole::DELIVERY_GUY, $admin->business_id);
-    $outsider = chatUser(UserRole::ADMIN);
+    $colleague = chatUser(UserRole::FULFILMENT_AGENT, $admin->business_id);
+    $outsider = chatUser(UserRole::CONFIRMATION_AGENT);
 
     $response = say($agent, $admin, ['image' => UploadedFile::fake()->image('0612345678.jpg', 640, 480)])->assertCreated();
     $message = Message::findOrFail($response->json('message.id'));
@@ -317,7 +308,7 @@ test('a photo is kept off the public disk and served only to those who read the 
 });
 
 test('a large photo is shrunk, and a file that is not a photo or too heavy is refused', function () {
-    $admin = chatUser(UserRole::ADMIN);
+    $admin = chatUser(UserRole::CONFIRMATION_AGENT);
     $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
 
     $id = say($admin, $agent, ['image' => UploadedFile::fake()->image('big.jpg', 3200, 2400)])->assertCreated()->json('message.id');
@@ -335,32 +326,33 @@ test('a large photo is shrunk, and a file that is not a photo or too heavy is re
 
 // ------------------------------------------------------------ orders
 
-test('an order travels only between the account manager, admins and confirmers', function () {
-    $admin = chatUser(UserRole::ADMIN);
-    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
-    $driver = chatUser(UserRole::DELIVERY_GUY, $admin->business_id);
+test('an order travels only between the account manager and confirmers', function () {
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT);
+    $colleague = chatUser(UserRole::CONFIRMATION_AGENT, $agent->business_id);
+    $driver = chatUser(UserRole::FULFILMENT_AGENT, $agent->business_id);
+    $manager = chatManager($agent->business_id);
 
-    $own = makeOrder($admin->business_id, ['reference' => 'ORD-OWN111', 'assigned_agent_id' => $agent->id, 'customer_city' => 'Temara']);
-    $notHis = makeOrder($admin->business_id, ['reference' => 'ORD-NOT222']);
+    $own = makeOrder($agent->business_id, ['reference' => 'ORD-OWN111', 'assigned_agent_id' => $agent->id, 'customer_city' => 'Temara']);
+    $notHis = makeOrder($agent->business_id, ['reference' => 'ORD-NOT222']);
 
-    say($agent, $admin, ['body' => 'She wants an invoice.', 'order_id' => $own->id])
+    say($agent, $colleague, ['body' => 'She wants an invoice.', 'order_id' => $own->id])
         ->assertCreated()
         ->assertJsonPath('message.order.reference', 'ORD-OWN111')
         ->assertJsonPath('message.order.can_open', true)
         ->assertJsonPath('message.order.customer', 'Jane Doe');
 
-    // Not an order of his, and never to delivery.
-    say($agent, $admin, ['order_id' => $notHis->id])->assertStatus(422)->assertJsonValidationErrors('order_id');
-    say($admin, $driver, ['order_id' => $own->id])->assertStatus(422)->assertJsonValidationErrors('order_id');
+    // Not an order of his, and never to fulfilment.
+    say($agent, $colleague, ['order_id' => $notHis->id])->assertStatus(422)->assertJsonValidationErrors('order_id');
+    say($agent, $driver, ['order_id' => $own->id])->assertStatus(422)->assertJsonValidationErrors('order_id');
 
-    // The admin sends any order; the agent sees the card, without the
-    // customer's name when the order is not his.
-    say($admin, $agent, ['order_id' => $notHis->id])->assertCreated();
+    // The account manager sends any order; the agent sees the card,
+    // without the customer's name when the order is not his.
+    say($manager, $agent, ['order_id' => $notHis->id])->assertCreated();
 
-    $this->actingAs($agent)->getJson(route('messages.thread', ['user' => $admin->id]))
-        ->assertJsonPath('messages.1.order.reference', 'ORD-NOT222')
-        ->assertJsonPath('messages.1.order.can_open', false)
-        ->assertJsonPath('messages.1.order.customer', null);
+    $this->actingAs($agent)->getJson(route('messages.thread', ['user' => $manager->id]))
+        ->assertJsonPath('messages.0.order.reference', 'ORD-NOT222')
+        ->assertJsonPath('messages.0.order.can_open', false)
+        ->assertJsonPath('messages.0.order.customer', null);
 
     // The picker offers a confirmer his own orders only.
     $this->actingAs($agent)->getJson(route('messages.orders', ['search' => 'ORD-']))
@@ -374,7 +366,7 @@ test('an order travels only between the account manager, admins and confirmers',
 // ------------------------------------------------------------ news
 
 test('the feed brings what is new and what was changed since the last look', function () {
-    $admin = chatUser(UserRole::ADMIN);
+    $admin = chatUser(UserRole::CONFIRMATION_AGENT);
     $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
 
     $first = say($admin, $agent, ['body' => 'One'])->json('message.id');
@@ -401,9 +393,9 @@ test('the feed brings what is new and what was changed since the last look', fun
 });
 
 test('searching finds a conversation by a name or by words in a message', function () {
-    $admin = chatUser(UserRole::ADMIN);
+    $admin = chatUser(UserRole::CONFIRMATION_AGENT);
     $salma = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id, ['name' => 'Salma Bennani']);
-    $hamza = chatUser(UserRole::DELIVERY_GUY, $admin->business_id, ['name' => 'Hamza Idrissi']);
+    $hamza = chatUser(UserRole::FULFILMENT_AGENT, $admin->business_id, ['name' => 'Hamza Idrissi']);
 
     say($admin, $salma, ['body' => 'Priority to FAIZAT orders'])->assertCreated();
     say($admin, $hamza, ['body' => 'Building 4, second floor'])->assertCreated();
@@ -420,9 +412,9 @@ test('searching finds a conversation by a name or by words in a message', functi
 // ------------------------------------------------------------ clean-up
 
 test('messages older than the keeping period are removed with their photos', function () {
-    $admin = chatUser(UserRole::ADMIN);
+    $admin = chatUser(UserRole::CONFIRMATION_AGENT);
     $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
-    $driver = chatUser(UserRole::DELIVERY_GUY, $admin->business_id);
+    $driver = chatUser(UserRole::FULFILMENT_AGENT, $admin->business_id);
 
     $old = say($admin, $agent, ['body' => 'Old', 'image' => UploadedFile::fake()->image('old.jpg')])->json('message.id');
     say($admin, $driver, ['body' => 'Old too'])->assertCreated();
@@ -443,12 +435,13 @@ test('messages older than the keeping period are removed with their photos', fun
 
 test('deleting a user removes all of their conversations and photos', function () {
     $admin = chatUser(UserRole::ADMIN);
+    $lead = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
     $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
-    $driver = chatUser(UserRole::DELIVERY_GUY, $admin->business_id);
+    $driver = chatUser(UserRole::FULFILMENT_AGENT, $admin->business_id);
 
     $id = say($agent, $driver, ['image' => UploadedFile::fake()->image('door.jpg')])->json('message.id');
-    say($admin, $agent, ['body' => 'Hello'])->assertCreated();
-    say($admin, $driver, ['body' => 'Stays'])->assertCreated();
+    say($lead, $agent, ['body' => 'Hello'])->assertCreated();
+    say($lead, $driver, ['body' => 'Stays'])->assertCreated();
     $path = Message::findOrFail($id)->image_path;
 
     $this->actingAs($admin)->delete(route('users.destroy', $agent))->assertRedirect();
@@ -460,44 +453,33 @@ test('deleting a user removes all of their conversations and photos', function (
 
 // ------------------------------------------------------------ platform staff
 
-test('the super admin talks to admins and account managers, never to the teams', function () {
+test('the super admin talks to account managers only, never to the teams', function () {
     $owner = superAdmin();
-    $admin = chatUser(UserRole::ADMIN);
-    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
-    $manager = chatManager($admin->business_id);
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT);
+    $manager = chatManager($agent->business_id);
 
-    // With an admin the conversation is his business's; with an account
-    // manager it is no business's.
-    say($owner, $admin, ['body' => 'Your store is live.'])->assertCreated()->assertJsonPath('conversation.other.business', 'Acme');
+    // With an account manager the conversation is no business's.
     say($owner, $manager, ['body' => 'Two new businesses for you.'])->assertCreated()->assertJsonPath('conversation.other.business', null);
-
-    expect(Conversation::withoutGlobalScopes()->orderBy('id')->pluck('business_id')->all())->toBe([$admin->business_id, null]);
+    expect(Conversation::withoutGlobalScopes()->pluck('business_id')->all())->toBe([null]);
 
     say($owner, $agent, ['body' => 'Hello'])->assertForbidden();
     say($agent, $owner, ['body' => 'Hello'])->assertForbidden();
 
-    // The admin answers from his own Messages page, where the super admin
-    // is offered to him.
-    say($admin, $owner, ['body' => 'Thank you.'])->assertCreated();
-
-    $this->actingAs($admin)->get(route('messages.index'))->assertInertia(fn ($page) => $page
-        ->where('contacts', fn ($contacts) => collect($contacts)->pluck('id')->contains($owner->id))
-        ->where('conversations.0.other.id', $owner->id));
-
     $this->actingAs($agent)->get(route('messages.index'))
         ->assertInertia(fn ($page) => $page->where('contacts', fn ($contacts) => ! collect($contacts)->pluck('id')->contains($owner->id)));
 
-    // His own page: everyone he can reach, admins named with their business.
+    $this->actingAs($manager)->post(route('messages.send', ['recipient' => $owner, 'wide' => 1]), ['body' => 'Thank you.'], ['Accept' => 'application/json'])->assertCreated();
+
+    // His own page: the account managers.
     $this->actingAs($owner)->get(route('super-admin.messages'))->assertInertia(fn ($page) => $page
         ->component('super-admin/messages')
         ->where('wide', true)
-        ->where('canOversee', false)
-        ->has('conversations', 2)
-        ->where('contacts', fn ($contacts) => collect($contacts)->pluck('business', 'id')->sortKeys()->all()
-            === collect([$admin->id => 'Acme', $manager->id => null])->sortKeys()->all()));
+        ->where('canOversee', true)
+        ->has('conversations', 1)
+        ->where('contacts', fn ($contacts) => collect($contacts)->pluck('id')->all() === [$manager->id]));
 
     $this->actingAs($owner)->getJson(route('messages.unread'))->assertJsonPath('unread', 1);
-    $this->actingAs($owner)->getJson(route('messages.thread', ['user' => $admin->id]))
+    $this->actingAs($owner)->getJson(route('messages.thread', ['user' => $manager->id]))
         ->assertOk()
         ->assertJsonCount(2, 'messages')
         ->assertJsonPath('can_write', true)
@@ -507,34 +489,76 @@ test('the super admin talks to admins and account managers, never to the teams',
     $this->actingAs($agent)->get(route('super-admin.messages'))->assertForbidden();
 });
 
+test('the super admin reads every conversation of the platform from his own menu, without taking part', function () {
+    $owner = superAdmin();
+    $lead = chatUser(UserRole::CONFIRMATION_AGENT);
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $lead->business_id);
+    $otherLead = chatUser(UserRole::CONFIRMATION_AGENT);
+    $otherAgent = chatUser(UserRole::FULFILMENT_AGENT, $otherLead->business_id);
+    $manager = chatManager($lead->business_id);
+
+    say($lead, $agent, ['body' => 'Call the client back.'])->assertCreated();
+    say($otherLead, $otherAgent, ['body' => 'Stock is low.'])->assertCreated();
+    say($manager, $lead, ['body' => 'Weekly report?'])->assertCreated();
+    say($owner, $manager, ['body' => 'Mine, not overseen.'])->assertCreated();
+
+    $everyone = $this->actingAs($owner)->getJson(route('messages.feed', ['scope' => 'team', 'wide' => 1]))
+        ->assertOk()
+        ->assertJsonCount(3, 'conversations');
+
+    // Read, not his: each names its two people and their business.
+    expect(collect($everyone->json('conversations'))->pluck('mine')->unique()->all())->toBe([false])
+        ->and(collect($everyone->json('conversations'))->flatMap(fn ($c) => collect($c['people'])->pluck('business'))->filter()->unique()->sort()->values()->all())
+        ->toBe(collect([$lead->business->name, $otherLead->business->name])->unique()->sort()->values()->all());
+
+    $conversation = Conversation::withoutGlobalScopes()
+        ->where('business_id', $otherLead->business_id)
+        ->firstOrFail();
+
+    $this->actingAs($owner)->getJson(route('messages.thread', ['conversation' => $conversation->id, 'wide' => 1]))
+        ->assertOk()
+        ->assertJsonPath('messages.0.body', 'Stock is low.')
+        ->assertJsonPath('can_write', false);
+
+    // Reading is not answering, nor deleting.
+    $message = $conversation->messages()->firstOrFail();
+    $this->actingAs($owner)->postJson(route('messages.items.delete', $message))->assertForbidden();
+
+    // Nobody else gets the whole platform: not an account manager.
+    $this->actingAs($manager)->getJson(route('messages.feed', ['scope' => 'team', 'wide' => 1]))
+        ->assertJsonCount(2, 'conversations')
+        ->assertJsonPath('conversations.0.mine', true);
+    $this->actingAs($manager)->getJson(route('messages.thread', ['conversation' => $conversation->id, 'wide' => 1]))
+        ->assertNotFound();
+});
+
 test('a conversation with the super admin is read by its two people alone', function () {
     $owner = superAdmin();
-    $admin = chatUser(UserRole::ADMIN);
-    $partner = chatUser(UserRole::ADMIN, $admin->business_id);
-    $manager = chatManager($admin->business_id);
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT);
+    $manager = chatManager($agent->business_id);
+    $otherManager = chatManager(chatUser(UserRole::CONFIRMATION_AGENT)->business_id);
 
-    $id = say($owner, $admin, ['body' => 'About your invoice.'])->json('message.id');
+    $id = say($owner, $manager, ['body' => 'About your invoice.'])->json('message.id');
     $conversation = Conversation::withoutGlobalScopes()->firstOrFail();
 
-    foreach ([$partner, $manager] as $reader) {
-        $this->actingAs($reader)->getJson(route('messages.feed', ['scope' => 'team']))->assertOk()->assertJsonCount(0, 'conversations');
-        $this->actingAs($reader)->getJson(route('messages.thread', ['conversation' => $conversation->id]))->assertNotFound();
+    foreach ([$agent, $otherManager] as $reader) {
+        $this->actingAs($reader)->getJson(route('messages.thread', ['conversation' => $conversation->id, 'wide' => 1]))->assertNotFound();
     }
 
-    // The admin cannot delete what the super admin wrote; the super admin
-    // deletes in his own conversations.
-    $this->actingAs($admin)->postJson(route('messages.items.delete', $id))->assertForbidden();
-    $this->actingAs($admin)->getJson(route('messages.thread', ['user' => $owner->id]))->assertJsonPath('messages.0.can_delete', false);
+    // The account manager cannot delete what the super admin wrote; the
+    // super admin deletes in his own conversations.
+    $this->actingAs($manager)->postJson(route('messages.items.delete', $id))->assertForbidden();
+    $this->actingAs($manager)->getJson(route('messages.thread', ['user' => $owner->id, 'wide' => 1]))->assertJsonPath('messages.0.can_delete', false);
 
-    $reply = say($admin, $owner, ['body' => 'Wrong amount'])->json('message.id');
+    $reply = $this->actingAs($manager)->post(route('messages.send', ['recipient' => $owner, 'wide' => 1]), ['body' => 'Wrong amount'], ['Accept' => 'application/json'])->json('message.id');
     $this->actingAs($owner)->postJson(route('messages.items.delete', $reply))->assertOk()->assertJsonPath('message.deleted', true);
 });
 
 test('the account manager reads every business he looks after from his own menu', function () {
     $owner = superAdmin();
-    $first = chatUser(UserRole::ADMIN);
-    $second = chatUser(UserRole::ADMIN);
-    $stranger = chatUser(UserRole::ADMIN);
+    $first = chatUser(UserRole::CONFIRMATION_AGENT);
+    $second = chatUser(UserRole::CONFIRMATION_AGENT);
+    $stranger = chatUser(UserRole::CONFIRMATION_AGENT);
 
     Business::whereKey($second->business_id)->update(['name' => 'Atlas']);
 
@@ -542,7 +566,7 @@ test('the account manager reads every business he looks after from his own menu'
     app(AccountManagerService::class)->assign($manager, [$first->business_id => 5, $second->business_id => 5]);
     $manager = $manager->fresh();
 
-    // He has the first business open: from inside it he reaches its admin only.
+    // He has the first business open: from inside it he reaches its people only.
     say($manager, $second, ['body' => 'Hello'])->assertForbidden();
     $this->actingAs($manager)->post(route('messages.send', ['recipient' => $second, 'wide' => 1]), ['body' => 'Your stock is low.'], ['Accept' => 'application/json'])
         ->assertCreated()
@@ -550,6 +574,7 @@ test('the account manager reads every business he looks after from his own menu'
     $this->actingAs($manager)->post(route('messages.send', ['recipient' => $stranger, 'wide' => 1]), ['body' => 'Hello'], ['Accept' => 'application/json'])
         ->assertForbidden();
 
+    say($manager, $first, ['body' => 'Any news on order 12?'])->assertCreated();
     say($first, $manager, ['body' => 'Can you check order 12?'])->assertCreated();
     say($owner, $manager, ['body' => 'Payout sent.'])->assertCreated();
     say($owner, $manager, ['body' => 'Check your bank.'])->assertCreated();
@@ -594,5 +619,46 @@ test('the account manager reads every business he looks after from his own menu'
 
     // Nobody else has the wide view.
     $this->actingAs($first)->get(route('manager.messages'))->assertForbidden();
-    $this->actingAs($first)->getJson(route('messages.feed', ['wide' => 1]))->assertJsonCount(1, 'conversations');
+});
+
+// ------------------------------------------------------------ reactions
+
+test('the two people react to a message with one emoji each; the same one takes it back', function () {
+    $lead = chatUser(UserRole::CONFIRMATION_AGENT);
+    $agent = chatUser(UserRole::CONFIRMATION_AGENT, $lead->business_id, ['name' => 'Salma']);
+    $other = chatUser(UserRole::CONFIRMATION_AGENT, $lead->business_id);
+    $manager = chatManager($lead->business_id);
+
+    $id = say($lead, $agent, ['body' => 'Stock arrived.'])->json('message.id');
+
+    $this->actingAs($agent)->postJson(route('messages.items.react', $id), ['emoji' => '👍'])
+        ->assertOk()
+        ->assertJsonPath('message.reactions.0.emoji', '👍')
+        ->assertJsonPath('message.reactions.0.count', 1)
+        ->assertJsonPath('message.reactions.0.mine', true);
+
+    $this->actingAs($lead)->postJson(route('messages.items.react', $id), ['emoji' => '👍'])
+        ->assertJsonPath('message.reactions.0.count', 2)
+        ->assertJsonPath('message.reactions.0.names', ['Salma', 'You']);
+
+    // Another emoji replaces his; the same one again takes it back.
+    $this->actingAs($agent)->postJson(route('messages.items.react', $id), ['emoji' => '❤️'])
+        ->assertJsonCount(2, 'message.reactions');
+    $this->actingAs($agent)->postJson(route('messages.items.react', $id), ['emoji' => '❤️'])
+        ->assertJsonCount(1, 'message.reactions')
+        ->assertJsonPath('message.reactions.0.mine', false);
+
+    // Only the offered emojis, only its two people.
+    $this->actingAs($agent)->postJson(route('messages.items.react', $id), ['emoji' => '💩'])->assertStatus(422);
+    $this->actingAs($manager)->postJson(route('messages.items.react', $id), ['emoji' => '👍'])->assertForbidden();
+    $this->actingAs($other)->postJson(route('messages.items.react', $id), ['emoji' => '👍'])->assertNotFound();
+
+    // The other side gets it with the next feed.
+    $this->actingAs($agent)->getJson(route('messages.thread', ['user' => $lead->id]))
+        ->assertJsonPath('messages.0.reactions.0.emoji', '👍')
+        ->assertJsonPath('messages.0.can_react', true);
+
+    // A deleted message loses its reactions.
+    $this->actingAs($lead)->postJson(route('messages.items.delete', $id))->assertJsonPath('message.reactions', []);
+    $this->actingAs($agent)->postJson(route('messages.items.react', $id), ['emoji' => '👍'])->assertForbidden();
 });

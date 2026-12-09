@@ -196,7 +196,6 @@ export function OrderViewDialog({
     const isAgent = auth.user?.role === 'confirmation_agent';
     const shipped =
         current.courier_tracking_number !== null ||
-        current.delivery_guy != null ||
         current.confirmation_status === 'submitted_to_courier';
     // A delivered order is closed to confirmation agents (server-side too).
     const locked = isAgent && current.delivery_status === 'delivered';
@@ -274,11 +273,7 @@ export function OrderViewDialog({
         : null;
     const platform = current.store?.platform?.name;
     const source = platform ?? t(orderSourceLabel(current.source_platform));
-    const courierName =
-        current.delivery_account?.courier?.name ??
-        (current.delivery_guy
-            ? t('Own delivery · :name', { name: current.delivery_guy.name })
-            : null);
+    const courierName = current.delivery_account?.courier?.name ?? null;
 
     const menu = [
         onEdit &&

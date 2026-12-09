@@ -359,7 +359,7 @@ test('the breakdown shows only the selected stores', function () {
             ->etc());
 });
 
-test('the source filter narrows the dashboard to orders from one platform or channel', function () {
+test('the source filter narrows the dashboard to orders from one channel', function () {
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
     $faizat = makeStore($admin->business_id, ['name' => 'Faizat']);
     $shopify = $faizat->platform->slug;
@@ -379,11 +379,13 @@ test('the source filter narrows the dashboard to orders from one platform or cha
     $this->actingAs($admin)->get(route('dashboard'))
         ->assertInertia(fn ($page) => $page
             ->where('filters.source', null)
+            // Channels only: the store platforms are not sources to pick.
             ->where('sources', fn ($sources) => collect($sources)->pluck('value')->contains('whatsapp')
-                && collect($sources)->pluck('value')->contains($shopify))
+                && ! collect($sources)->pluck('value')->contains($shopify))
             ->where('kpis.received.value', 10)
             ->has('breakdown.sources', 2)
             ->where('breakdown.sources.0.orders', 7)
+            ->where('breakdown.sources.0.name', $faizat->platform->name)
             ->where('breakdown.sources.1.name', 'WhatsApp')
             ->where('breakdown.stores.0.orders', 10)
             ->etc());
@@ -397,8 +399,12 @@ test('the source filter narrows the dashboard to orders from one platform or cha
             ->etc());
 
     // With a store too.
-    $this->actingAs($admin)->get(route('dashboard', ['source' => $shopify, 'store_ids' => (string) $faizat->id]))
-        ->assertInertia(fn ($page) => $page->where('kpis.received.value', 7)->etc());
+    $this->actingAs($admin)->get(route('dashboard', ['source' => 'whatsapp', 'store_ids' => (string) $faizat->id]))
+        ->assertInertia(fn ($page) => $page->where('kpis.received.value', 3)->etc());
+
+    // A platform is no longer a source: ignored.
+    $this->actingAs($admin)->get(route('dashboard', ['source' => $shopify]))
+        ->assertInertia(fn ($page) => $page->where('filters.source', null)->where('kpis.received.value', 10)->etc());
 
     // A source this business can't have is ignored.
     $this->actingAs($admin)->get(route('dashboard', ['source' => 'nope']))
@@ -763,11 +769,11 @@ test('the income chart follows the selected period', function () {
         ->assertInertia(fn ($page) => $page->has('income.buckets', 6)->where('income.grain', 'month'));
 });
 
-test('expected cash is the delivered total net of delivery cost, for couriers and delivery guys alike', function () {
+test('expected cash is the delivered total net of delivery cost', function () {
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
     $courier = DeliveryCourrier::factory()->create();
     $account = DeliveryAccount::factory()->create(['business_id' => $admin->business_id, 'courier_id' => $courier->id]);
-    $guy = User::factory()->create(['business_id' => $admin->business_id, 'role' => UserRole::DELIVERY_GUY]);
+    $other = DeliveryAccount::factory()->create(['business_id' => $admin->business_id, 'courier_id' => $courier->id]);
 
     // Courier: 300 collected, 30 delivery cost, no settlement yet.
     makeOrder($admin->business_id, [
@@ -777,10 +783,11 @@ test('expected cash is the delivered total net of delivery cost, for couriers an
         'total_amount' => 300,
         'delivery_cost' => 30,
     ]);
-    // Delivery guy: 200 collected, 20 delivery cost, not handed over.
+    // Another account: 200 collected, 20 delivery cost.
     makeOrder($admin->business_id, [
         'delivery_status' => OrderDeliveryStatus::DELIVERED,
-        'delivery_guy_id' => $guy->id,
+        'delivery_account_id' => $other->id,
+        'shipped_at' => now()->subDays(2),
         'total_amount' => 200,
         'delivery_cost' => 20,
     ]);
@@ -795,7 +802,7 @@ test('expected cash is the delivered total net of delivery cost, for couriers an
 
     $this->actingAs($admin);
 
-    // All: both sides added together.
+    // All: both accounts added together.
     $this->get(route('dashboard'))->assertInertia(fn ($page) => $page
         ->where('expected.toReceiveMad', 450)
         ->where('expected.deliveredUnpaid', 2)
@@ -807,8 +814,8 @@ test('expected cash is the delivered total net of delivery cost, for couriers an
         ->where('expected.deliveredUnpaid', 1)
         ->etc());
 
-    // One delivery guy only.
-    $this->get(route('dashboard', ['carrier' => 'guy:'.$guy->id]))->assertInertia(fn ($page) => $page
+    // The other account only.
+    $this->get(route('dashboard', ['carrier' => 'acc:'.$other->id]))->assertInertia(fn ($page) => $page
         ->where('expected.toReceiveMad', 180)
         ->where('expected.deliveredUnpaid', 1)
         ->etc());

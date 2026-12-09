@@ -44,6 +44,7 @@ test('the remaining Coliix statuses map one-to-one onto our terminal statuses', 
 })->with([
     ['Mise en distribution', OrderDeliveryStatus::OUT_FOR_DELIVERY],
     ['Reporté', OrderDeliveryStatus::POSTPONED],
+    ['Reporté 2026-10-20', OrderDeliveryStatus::POSTPONED],
     ['Programmé', OrderDeliveryStatus::POSTPONED],
     ['Refusé', OrderDeliveryStatus::REFUSED],
     ['Livré', OrderDeliveryStatus::DELIVERED],

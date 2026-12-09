@@ -6,12 +6,11 @@ use App\Http\Controllers\Auth\GoogleLoginController;
 use App\Http\Controllers\Commissions\CommissionEntryController;
 use App\Http\Controllers\Customers\CustomerController;
 use App\Http\Controllers\Dashboard\DashboardController;
-use App\Http\Controllers\Delivery\DeliveryController;
 use App\Http\Controllers\DeliveryCouriers\DeliveryAccountController;
 use App\Http\Controllers\DeliveryCouriers\DeliveryCourrierConnectionController;
 use App\Http\Controllers\Finance\CashTrackingController;
 use App\Http\Controllers\Fulfillment\FulfillmentWebController;
-use App\Http\Controllers\Fulfillment\LocalDeliveryController;
+use App\Http\Controllers\FulfilmentManager\DashboardController as FulfilmentManagerDashboardController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\Manager\DashboardController as ManagerDashboardController;
 use App\Http\Controllers\Manager\PortfolioController as ManagerPortfolioController;
@@ -21,6 +20,7 @@ use App\Http\Controllers\Orders\ParcelController;
 use App\Http\Controllers\Products\ProductController;
 use App\Http\Controllers\Products\ProductInventoryController;
 use App\Http\Controllers\Reports\ReportController;
+use App\Http\Controllers\Research\ResearchController;
 use App\Http\Controllers\Reviews\ReviewController;
 use App\Http\Controllers\Settlements\CourierSettlementController;
 use App\Http\Controllers\Stores\LightfunnelsConnectionController;
@@ -31,14 +31,16 @@ use App\Http\Controllers\Stores\StoreepConnectionController;
 use App\Http\Controllers\Stores\WooCommerceConnectionController;
 use App\Http\Controllers\Stores\YouCanConnectionController;
 use App\Http\Controllers\SuperAdmin\AccountManagerController as SuperAdminAccountManagerController;
+use App\Http\Controllers\SuperAdmin\BusinessAccessController;
 use App\Http\Controllers\SuperAdmin\BusinessController as SuperAdminBusinessController;
+use App\Http\Controllers\SuperAdmin\CashTrackingController as SuperAdminCashTrackingController;
 use App\Http\Controllers\SuperAdmin\CourierController;
 use App\Http\Controllers\SuperAdmin\DashboardController as SuperAdminDashboardController;
+use App\Http\Controllers\SuperAdmin\FulfilmentManagerController as SuperAdminFulfilmentManagerController;
 use App\Http\Controllers\SuperAdmin\PlatformController;
-use App\Http\Controllers\SuperAdmin\QueueController;
-use App\Http\Controllers\Tools\ProfitCalculatorController;
-use App\Http\Controllers\Users\DeliveryCashSettlementController;
+use App\Http\Controllers\SuperAdmin\ProfitCalculatorController;
 use App\Http\Controllers\Users\UserController;
+use App\Http\Middleware\CloseBusinessOnPlatformPages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -60,7 +62,9 @@ Route::middleware('guest')->group(function () {
 // Platform-level surface for onboarding and managing tenant businesses.
 // Strictly separate from the tenant app: super_admin only, forbidden for
 // every other role (owner/admin/agents), and never linked from tenant nav.
-Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'verified', 'can:manage-platform'])->group(function () {
+// Coming back to a platform page closes the business he had open (see
+// CloseBusinessOnPlatformPages): the panel reads across businesses.
+Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'verified', 'can:manage-platform', CloseBusinessOnPlatformPages::class])->group(function () {
     Route::get('/', function () {
         return to_route('super-admin.dashboard');
     })->name('home');
@@ -68,6 +72,9 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'verifie
     Route::get('/dashboard', [SuperAdminDashboardController::class, 'index'])->name('dashboard');
     // His conversations with account managers and business admins.
     Route::get('/messages', [MessageController::class, 'platform'])->name('messages');
+    // Every business's courier accounts and the cash they still hold.
+    Route::get('/cash-tracking', [SuperAdminCashTrackingController::class, 'index'])->name('cash-tracking');
+    Route::get('/profit-calculator', [ProfitCalculatorController::class, 'index'])->name('profit-calculator');
 
     Route::prefix('businesses')->name('businesses.')->group(function () {
         Route::get('/', [SuperAdminBusinessController::class, 'index'])->name('index');
@@ -78,7 +85,20 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'verifie
         Route::patch('/{business}', [SuperAdminBusinessController::class, 'update'])->name('update');
         Route::patch('/{business}/status', [SuperAdminBusinessController::class, 'updateStatus'])->name('status');
         Route::patch('/{business}/users/{user}/password', [SuperAdminBusinessController::class, 'resetUserPassword'])->name('users.password');
+
+        // The logins of the business (couriers, stores, banks...): his to
+        // write, its account manager's to read.
+        Route::get('/{business}/accesses', [BusinessAccessController::class, 'index'])->name('accesses.index');
+        Route::post('/{business}/accesses', [BusinessAccessController::class, 'store'])->name('accesses.store');
+        Route::patch('/{business}/accesses/{access}', [BusinessAccessController::class, 'update'])->name('accesses.update');
+        Route::delete('/{business}/accesses/{access}', [BusinessAccessController::class, 'destroy'])->name('accesses.destroy');
     });
+
+    // Open a business: he works in it as its admin. Spared the group's
+    // CloseBusinessOnPlatformPages, which would close it again.
+    Route::post('/businesses/{business}/open', [SuperAdminBusinessController::class, 'open'])
+        ->withoutMiddleware(CloseBusinessOnPlatformPages::class)
+        ->name('businesses.open');
 
     // Account managers: platform staff, each with his businesses and pay.
     Route::prefix('account-managers')->name('account-managers.')->group(function () {
@@ -89,6 +109,27 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'verifie
         Route::patch('/{accountManager}', [SuperAdminAccountManagerController::class, 'update'])->name('update');
         Route::post('/{accountManager}/payout', [SuperAdminAccountManagerController::class, 'payOut'])->name('payout');
         Route::post('/{accountManager}/salary', [SuperAdminAccountManagerController::class, 'recordSalary'])->name('salary');
+    });
+
+    // Fulfilment managers: the same screens, for the warehouse side.
+    Route::prefix('fulfilment-managers')->name('fulfilment-managers.')->group(function () {
+        Route::get('/', [SuperAdminFulfilmentManagerController::class, 'index'])->name('index');
+        Route::get('/create', [SuperAdminFulfilmentManagerController::class, 'create'])->name('create');
+        Route::post('/', [SuperAdminFulfilmentManagerController::class, 'store'])->name('store');
+        Route::get('/{accountManager}/edit', [SuperAdminFulfilmentManagerController::class, 'edit'])->name('edit');
+        Route::patch('/{accountManager}', [SuperAdminFulfilmentManagerController::class, 'update'])->name('update');
+        Route::post('/{accountManager}/payout', [SuperAdminFulfilmentManagerController::class, 'payOut'])->name('payout');
+        Route::post('/{accountManager}/salary', [SuperAdminFulfilmentManagerController::class, 'recordSalary'])->name('salary');
+    });
+
+    // Product research: cards given to fulfilment managers, a product to
+    // find for a test or a sample. The shared part is under research.*.
+    Route::prefix('research')->name('research.')->group(function () {
+        Route::get('/', [ResearchController::class, 'index'])->name('index');
+        Route::post('/', [ResearchController::class, 'store'])->middleware('can:manage-research')->name('store');
+        Route::get('/{task}', [ResearchController::class, 'show'])->name('show');
+        Route::put('/{task}', [ResearchController::class, 'update'])->middleware('can:manage-research')->name('update');
+        Route::delete('/{task}', [ResearchController::class, 'destroy'])->middleware('can:manage-research')->name('destroy');
     });
 
     // E-commerce platforms and delivery couriers are edit-only: their slugs
@@ -110,15 +151,6 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'verifie
         Route::post('/{courier}/cities/sync', [CourierController::class, 'syncCities'])->name('sync-cities');
     });
 
-    // Queue health, read from the database queue tables. Not Horizon: the
-    // PRD keeps the durable queue off Redis, which is all Horizon monitors.
-    Route::prefix('queue')->name('queue.')->group(function () {
-        Route::get('/', [QueueController::class, 'index'])->name('index');
-        Route::post('/failed/retry-all', [QueueController::class, 'retryAll'])->name('retry-all');
-        Route::delete('/failed', [QueueController::class, 'flush'])->name('flush');
-        Route::post('/failed/{uuid}/retry', [QueueController::class, 'retry'])->name('retry');
-        Route::delete('/failed/{uuid}', [QueueController::class, 'forget'])->name('forget');
-    });
 });
 
 // An account manager's own space: the businesses the super admin gave him,
@@ -132,7 +164,32 @@ Route::prefix('manager')->name('manager.')->middleware(['auth', 'verified', 'can
     Route::get('/messages', [MessageController::class, 'portfolio'])->name('messages');
     Route::post('/businesses/{business}/open', [ManagerPortfolioController::class, 'open'])->name('businesses.open');
     Route::get('/businesses/{business}', [ManagerPortfolioController::class, 'show'])->name('businesses.show');
+    Route::get('/businesses/{business}/accesses', [ManagerPortfolioController::class, 'accesses'])->name('businesses.accesses');
     Route::post('/businesses/{business}/users/{user}/password', [ManagerPortfolioController::class, 'resetUserPassword'])->name('businesses.users.password');
+});
+
+// A fulfilment manager's own space: the dashboard across the businesses
+// the super admin gave him and what the platform owes him. Opening a
+// business sends him into its scan workspace.
+Route::prefix('fulfilment-manager')->name('fulfilment-manager.')->middleware(['auth', 'verified', 'can:run-fulfilment'])->group(function () {
+    Route::redirect('/', '/fulfilment-manager/dashboard')->name('home');
+    Route::get('/dashboard', [FulfilmentManagerDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/commissions', [ManagerPortfolioController::class, 'commissions'])->name('commissions');
+    Route::post('/businesses/{business}/open', [ManagerPortfolioController::class, 'open'])->name('businesses.open');
+    // The product research cards the super admin gave him.
+    Route::get('/research', [ResearchController::class, 'index'])->name('research.index');
+    Route::get('/research/{task}', [ResearchController::class, 'show'])->name('research.show');
+});
+
+// Product research, both sides of a card: the super admin and the
+// fulfilment manager it is given to (the controller checks which card).
+Route::prefix('research')->name('research.')->middleware(['auth', 'verified', 'can:use-research'])->group(function () {
+    Route::put('/{task}/status', [ResearchController::class, 'status'])->name('status');
+    Route::put('/{task}/items/{item}', [ResearchController::class, 'toggleItem'])->name('items.toggle');
+    Route::post('/{task}/comments', [ResearchController::class, 'comment'])->middleware('throttle:60,1')->name('comments.store');
+    Route::put('/{task}/comments/{comment}', [ResearchController::class, 'updateComment'])->name('comments.update');
+    Route::delete('/{task}/comments/{comment}', [ResearchController::class, 'destroyComment'])->name('comments.destroy');
+    Route::get('/files/{file}', [ResearchController::class, 'file'])->name('files.show');
 });
 
 // Messages, as JSON: the page asks for news every few seconds. Writes are
@@ -148,6 +205,7 @@ Route::prefix('messages')->name('messages.')->middleware(['auth', 'verified', 'c
     Route::post('/to/{recipient}', [MessageController::class, 'send'])->middleware('throttle:60,1')->name('send');
     Route::post('/items/{message}/edit', [MessageController::class, 'edit'])->name('items.edit');
     Route::post('/items/{message}/delete', [MessageController::class, 'destroy'])->name('items.delete');
+    Route::post('/items/{message}/react', [MessageController::class, 'react'])->middleware('throttle:120,1')->name('items.react');
     Route::get('/items/{message}/image', [MessageController::class, 'image'])->name('items.image');
 });
 
@@ -160,25 +218,27 @@ Route::prefix('messages')->name('messages.')->middleware(['auth', 'verified', 'c
 // workspace; everyone else gets the tenant dashboard itself.
 Route::middleware(['auth', 'verified'])->get('dashboard', function (Request $request, DashboardController $controller) {
     return match ($request->user()->role) {
-        UserRole::SUPER_ADMIN => redirect()->route('super-admin.home'),
+        // With a business open he works in it as its admin.
+        UserRole::SUPER_ADMIN => $request->user()->business_id === null
+            ? redirect()->route('super-admin.home')
+            : $controller->index($request),
         // With no business open there is no tenant dashboard to show.
         UserRole::ACCOUNT_MANAGER => $request->user()->business_id === null
             ? redirect()->route('manager.home')
             : $controller->index($request),
+        UserRole::FULFILMENT_MANAGER => $request->user()->business_id === null
+            ? redirect()->route('fulfilment-manager.dashboard')
+            : redirect()->route('fulfillment.index'),
         UserRole::FULFILMENT_AGENT => redirect()->route('fulfillment.index'),
-        UserRole::DELIVERY_GUY => redirect()->route('delivery.index'),
         default => $controller->index($request),
     };
 })->name('dashboard');
 
 Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function () {
+    // A fulfilment manager reaches it too, for his fulfilment agents only.
     Route::resource('users', UserController::class)
         ->except(['show'])
-        ->middleware('can:manage-users');
-    // Own delivery: the admin records the COD cash a delivery guy handed over.
-    Route::post('users/{user}/cash-settlements', [DeliveryCashSettlementController::class, 'store'])
-        ->middleware('can:manage-users')
-        ->name('users.cash-settlements.store');
+        ->middleware('can:manage-team');
 
     Route::middleware('can:manage-users')->group(function () {
         Route::prefix('stores')->name('stores.')->group(function () {
@@ -250,22 +310,6 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
         Route::post('/confirm', [FulfillmentWebController::class, 'confirm'])->name('confirm');
         Route::get('/activity', [FulfillmentWebController::class, 'activity'])->name('activity');
         Route::post('/undo', [FulfillmentWebController::class, 'undo'])->name('undo');
-
-        // Own delivery: the parcels going out with the delivery guys, and their labels.
-        Route::get('/local', [LocalDeliveryController::class, 'index'])->name('local');
-        Route::get('/local/tickets', [LocalDeliveryController::class, 'tickets'])->name('tickets');
-    });
-
-    // Own delivery: the delivery guy's parcels.
-    Route::prefix('delivery')->name('delivery.')->middleware('can:handle-delivery')->group(function () {
-        Route::get('/', [DeliveryController::class, 'index'])->name('index');
-        Route::get('/summary', [DeliveryController::class, 'summary'])->name('summary');
-        Route::post('/scan', [DeliveryController::class, 'scan'])->name('scan');
-        Route::post('/apply', [DeliveryController::class, 'apply'])->name('apply');
-        Route::get('/activity', [DeliveryController::class, 'activity'])->name('activity');
-        Route::post('/undo', [DeliveryController::class, 'undo'])->name('undo');
-        Route::get('/cash', [DeliveryController::class, 'cash'])->name('cash');
-        Route::get('/parcels', [DeliveryController::class, 'parcels'])->name('parcels');
     });
 
     Route::prefix('orders')->name('orders.')->middleware('can:use-operations-app')->group(function () {
@@ -383,7 +427,7 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
     });
 
     // Finance › Cash tracking: read-only view of the cash each courier
-    // account and delivery guy is holding. Settling happens elsewhere.
+    // account is holding. Settling happens elsewhere.
     Route::middleware('can:manage-users')->get('finance/cash', [CashTrackingController::class, 'index'])->name('finance.cash.index');
 
     Route::prefix('settlements')->name('settlements.')->middleware('can:manage-users')->group(function () {
@@ -398,7 +442,6 @@ Route::middleware(['auth', 'verified', 'can:access-tenant-app'])->group(function
         Route::post('/generate', [ReportController::class, 'generate'])->name('generate');
     });
 
-    Route::middleware('can:manage-users')->get('profit-calculator', [ProfitCalculatorController::class, 'index'])->name('profit-calculator.index');
 });
 
 require __DIR__.'/settings.php';

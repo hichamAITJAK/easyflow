@@ -38,7 +38,7 @@ test('deleting an order can take its uninvoiced commissions with it', function (
     Queue::fake();
     $admin = makeBusinessUser(['role' => UserRole::ADMIN]);
     $agent = User::factory()->create(['business_id' => $admin->business_id, 'role' => UserRole::CONFIRMATION_AGENT]);
-    $deliveryGuy = User::factory()->create(['business_id' => $admin->business_id, 'role' => UserRole::DELIVERY_GUY]);
+    $packer = User::factory()->create(['business_id' => $admin->business_id, 'role' => UserRole::FULFILMENT_AGENT]);
     $order = makeOrder($admin->business_id);
 
     $invoice = Invoice::create([
@@ -52,7 +52,7 @@ test('deleting an order can take its uninvoiced commissions with it', function (
     ]);
 
     $confirmation = orderCommission($admin->business_id, $order->id, $agent->id);
-    $delivery = orderCommission($admin->business_id, $order->id, $deliveryGuy->id, ['amount' => 10]);
+    $delivery = orderCommission($admin->business_id, $order->id, $packer->id, ['amount' => 10]);
     $invoiced = orderCommission($admin->business_id, $order->id, $agent->id, ['invoice_id' => $invoice->id]);
 
     // Another order's commission must be left alone.

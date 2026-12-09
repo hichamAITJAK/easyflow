@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Enums\UserRole;
 use App\Models\Business;
 use App\Services\Operations\Messages\TeamChat;
+use App\Services\Operations\Research\ResearchService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
@@ -44,15 +45,23 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $request->user(),
-                // An account manager's businesses, for the switcher shown on
-                // every screen. Null for everyone else.
+                // The businesses platform staff can open (an account manager's
+                // own, every business for the super admin), for the switcher
+                // shown on every screen. Null for everyone else.
                 'managedBusinesses' => fn () => $this->managedBusinesses($request),
+                // Gates the UI needs to hide what the server would refuse.
+                'can' => fn () => $request->user() === null ? null : [
+                    'manageReviews' => $request->user()->can('manage-reviews'),
+                ],
             ],
             // Messages waiting for this person, for the count in the menu.
             'messagesUnread' => fn () => $this->messagesUnread($request),
             // The same across every business, for the account manager's
             // own menu and the super admin's. Null for everyone else.
             'messagesUnreadAll' => fn () => $this->messagesUnreadAll($request),
+            // Product research cards with something new, for the super admin
+            // and fulfilment managers. Null for everyone else.
+            'researchWaiting' => fn () => $this->researchWaiting($request),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'toast' => fn () => Inertia::getFlashed($request)['toast'] ?? null,
             'locale' => app()->getLocale(),
@@ -67,14 +76,19 @@ class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
 
-        if ($user === null || $user->role !== UserRole::ACCOUNT_MANAGER) {
+        if ($user === null || ! $user->role->isStaff()) {
             return null;
         }
 
         // His admins write to him from each business: show where.
-        $unread = app(TeamChat::class)->unreadByBusiness($user);
+        $chat = app(TeamChat::class);
+        $unread = $chat->uses($user) ? $chat->unreadByBusiness($user) : collect();
 
-        return $user->managedBusinesses()
+        $businesses = $user->role === UserRole::SUPER_ADMIN
+            ? Business::query()
+            : $user->portfolio();
+
+        return $businesses
             ->orderBy('name')
             ->get(['id', 'name', 'logo'])
             ->map(fn (Business $business) => [
@@ -93,6 +107,17 @@ class HandleInertiaRequests extends Middleware
         $chat = app(TeamChat::class);
 
         return $user !== null && $chat->uses($user) ? $chat->unread($user) : 0;
+    }
+
+    protected function researchWaiting(Request $request): ?int
+    {
+        $user = $request->user();
+
+        if ($user === null || ! $user->can('use-research')) {
+            return null;
+        }
+
+        return app(ResearchService::class)->waitingFor($user);
     }
 
     protected function messagesUnreadAll(Request $request): ?int

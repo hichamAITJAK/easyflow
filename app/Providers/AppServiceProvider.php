@@ -148,6 +148,16 @@ class AppServiceProvider extends ServiceProvider
             true,
         ));
 
+        // The Members screen: whoever manages users, plus a fulfilment
+        // manager for the fulfilment agents of the business he has open
+        // (UserController keeps him to that role).
+        Gate::define('manage-team', fn (User $user): bool => $user->can('manage-users')
+            || $user->role === UserRole::FULFILMENT_MANAGER);
+
+        // A fulfilment manager's own space: the dashboard across his
+        // businesses and what the platform owes him.
+        Gate::define('run-fulfilment', fn (User $user): bool => $user->role === UserRole::FULFILMENT_MANAGER);
+
         // Blacklisting is separated from `manage-users` so a confirmation
         // agent can block a prank caller during the call itself, without also
         // inheriting bulk delete, bulk status and assignment — the rest of
@@ -178,11 +188,12 @@ class AppServiceProvider extends ServiceProvider
             true,
         ));
 
-        // Customer reviews: the people who talk to customers add them, and
-        // the same people may delete them. Nobody else sees the section.
+        // Customer reviews: the confirmation agents who talk to customers,
+        // and the platform staff (super admin, account manager) working in
+        // the business. The business's own admin does not see the section.
         Gate::define('manage-reviews', fn (User $user): bool => in_array(
             $user->role,
-            [UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CONFIRMATION_AGENT],
+            [UserRole::SUPER_ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CONFIRMATION_AGENT],
             true,
         ));
 
@@ -190,7 +201,7 @@ class AppServiceProvider extends ServiceProvider
         // super admin. Who talks to whom is TeamChat's to say.
         Gate::define('use-messages', fn (User $user): bool => in_array(
             $user->role,
-            [UserRole::SUPER_ADMIN, UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CONFIRMATION_AGENT, UserRole::FULFILMENT_AGENT, UserRole::DELIVERY_GUY],
+            [UserRole::SUPER_ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::CONFIRMATION_AGENT, UserRole::FULFILMENT_AGENT],
             true,
         ));
 
@@ -202,7 +213,7 @@ class AppServiceProvider extends ServiceProvider
         // handles the shelves can correct them, as can the admin.
         Gate::define('manage-inventory', fn (User $user): bool => in_array(
             $user->role,
-            [UserRole::SUPER_ADMIN, UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::FULFILMENT_AGENT],
+            [UserRole::SUPER_ADMIN, UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::FULFILMENT_MANAGER, UserRole::FULFILMENT_AGENT],
             true,
         ));
 
@@ -211,24 +222,16 @@ class AppServiceProvider extends ServiceProvider
         // borrowing an agent's account.
         Gate::define('handle-fulfilment', fn (User $user): bool => in_array(
             $user->role,
-            [UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::FULFILMENT_AGENT],
+            [UserRole::SUPER_ADMIN, UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::FULFILMENT_MANAGER, UserRole::FULFILMENT_AGENT],
             true,
         ));
 
-        // Own delivery: the delivery guy's space, which the admin can open too.
-        Gate::define('handle-delivery', fn (User $user): bool => in_array(
-            $user->role,
-            [UserRole::ADMIN, UserRole::ACCOUNT_MANAGER, UserRole::DELIVERY_GUY],
-            true,
-        ));
-
-        // The tenant app (dashboard, orders, stores, ...) is off-limits to a
-        // super admin — they have no business_id and belong in /super-admin.
-        // An account manager enters it only through one of his businesses:
-        // with none open, business_id is null and every tenant query would
-        // read across businesses.
-        Gate::define('access-tenant-app', fn (User $user): bool => $user->role !== UserRole::SUPER_ADMIN
-            && ! ($user->role === UserRole::ACCOUNT_MANAGER && $user->business_id === null));
+        // Platform staff (super admin, account manager) enter the tenant
+        // app only through a business they have open: with none open,
+        // business_id is null and every tenant query would read across
+        // businesses.
+        Gate::define('access-tenant-app', fn (User $user): bool => ! $user->role->isPlatform()
+            || ($user->role->isStaff() && $user->business_id !== null));
 
         // The ordinary operational screens — dashboard, orders, products,
         // customers. A fulfilment agent works a single scan workspace and
@@ -238,9 +241,23 @@ class AppServiceProvider extends ServiceProvider
         // keep their own commission entries, which are gated separately.
         Gate::define('use-operations-app', fn (User $user): bool => ! in_array(
             $user->role,
-            [UserRole::FULFILMENT_AGENT, UserRole::DELIVERY_GUY],
+            [UserRole::FULFILMENT_AGENT, UserRole::FULFILMENT_MANAGER],
             true,
         ));
+
+        // The logins of a business (courier accounts, stores, banks...):
+        // the super admin writes them, the account manager of the business
+        // reads them. The business's own people never see them.
+        // Product research: the super admin writes the cards, a fulfilment
+        // manager works those given to him (ResearchService::canSee).
+        Gate::define('manage-research', fn (User $user): bool => $user->role === UserRole::SUPER_ADMIN);
+        Gate::define('use-research', fn (User $user): bool => in_array(
+            $user->role,
+            [UserRole::SUPER_ADMIN, UserRole::FULFILMENT_MANAGER],
+            true,
+        ));
+
+        Gate::define('manage-accesses', fn (User $user): bool => $user->role === UserRole::SUPER_ADMIN);
     }
 
     /**

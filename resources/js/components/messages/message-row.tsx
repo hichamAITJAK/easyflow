@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { PersonAvatar } from '@/components/messages/chat-person';
 import { clock } from '@/components/messages/chat-time';
+import { ReactionChips, ReactionPicker } from '@/components/messages/emoji';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -186,6 +187,8 @@ export function MessageRow({
     onOpenPhoto,
     onOpenOrder,
     onJump,
+    reactionChoices,
+    onReact,
 }: {
     message: ChatMessage;
     tone: BubbleTone;
@@ -207,6 +210,8 @@ export function MessageRow({
     onOpenPhoto: () => void;
     onOpenOrder: (order: ChatOrder) => void;
     onJump: (id: number) => void;
+    reactionChoices: string[];
+    onReact: (emoji: string) => void;
 }) {
     const { t, locale } = useTranslation();
     const [editing, setEditing] = useState(false);
@@ -265,6 +270,10 @@ export function MessageRow({
             .then(() => undefined)
             .catch(() => undefined);
     };
+
+    const canReact = canWrite && message.can_react && !message.deleted;
+    const myReaction =
+        message.reactions.find((reaction) => reaction.mine)?.emoji ?? null;
 
     const hasMenu =
         !message.deleted &&
@@ -385,6 +394,15 @@ export function MessageRow({
                     </div>
                 )}
 
+                {!message.deleted && !editing && (
+                    <ReactionChips
+                        reactions={message.reactions}
+                        right={right}
+                        canReact={canReact}
+                        onToggle={onReact}
+                    />
+                )}
+
                 {(showMeta || message.edited) && !editing && (
                     <span className="mx-1.5 mt-1 flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums">
                         {clock(message.created_at, locale)}
@@ -397,6 +415,27 @@ export function MessageRow({
 
             {hasMenu && (
                 <div className="mb-5 flex flex-none items-center self-center">
+                    {canReact && reactionChoices.length > 0 && (
+                        <ReactionPicker
+                            choices={reactionChoices}
+                            mine={myReaction}
+                            align={right ? 'end' : 'start'}
+                            onPick={onReact}
+                        />
+                    )}
+                    {canWrite && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t('Reply')}
+                            title={t('Reply')}
+                            onClick={onReply}
+                            className="flex-none rounded-full text-muted-foreground opacity-0 group-hover/message:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:hidden"
+                        >
+                            <CornerUpLeft aria-hidden />
+                        </Button>
+                    )}
                     {showEdit && (
                         <Button
                             ref={editButton}

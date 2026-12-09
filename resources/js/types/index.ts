@@ -8,7 +8,6 @@ export type * from './global';
 export type * from './navigation';
 export type * from './order';
 export type * from './product';
-export type * from './queue';
 export type * from './review';
 export type * from './settlement';
 export type * from './store';

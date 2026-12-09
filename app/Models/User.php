@@ -42,7 +42,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['business_id', 'active_business_id', 'name', 'email', 'google_id', 'phone', 'password', 'role', 'delivery_city', 'status', 'locale', 'avatar', 'last_login_at'])]
+#[Fillable(['business_id', 'active_business_id', 'name', 'email', 'google_id', 'phone', 'password', 'role', 'status', 'locale', 'avatar', 'last_login_at'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -81,15 +81,15 @@ class User extends Authenticatable implements PasskeyUser
     protected static function booted(): void
     {
         static::saving(function (User $user): void {
-            if ($user->role === UserRole::SUPER_ADMIN) {
-                $user->business_id = null;
+            // Platform people (super admin, account and fulfilment
+            // managers) belong to no business. Staff work in the one they
+            // have open, active_business_id (see businessId()); nobody else
+            // opens one.
+            if ($user->role->isPlatform()) {
+                $user->attributes['business_id'] = null;
             }
 
-            // An account manager belongs to no business either: the one
-            // he has open is active_business_id (see businessId()).
-            if ($user->role === UserRole::ACCOUNT_MANAGER) {
-                $user->attributes['business_id'] = null;
-            } else {
+            if (! $user->role->isStaff()) {
                 $user->attributes['active_business_id'] = null;
             }
         });
@@ -108,19 +108,20 @@ class User extends Authenticatable implements PasskeyUser
     /**
      * The business this user works in.
      *
-     * For everyone it is the business they belong to. An account manager
-     * belongs to none: his users row keeps business_id empty, so he is on
-     * no business's team, counts or lists and is not deleted with one.
-     * What he reads here is the business he currently has open, which is
-     * what lets every tenant screen, scope and check treat him as that
-     * business's admin without knowing he exists.
+     * For everyone it is the business they belong to. Platform staff (an
+     * account manager, the super admin) belong to none: their users row
+     * keeps business_id empty, so they are on no business's team, counts
+     * or lists and are not deleted with one. What they read here is the
+     * business they currently have open, which is what lets every tenant
+     * screen, scope and check treat them as that business's admin without
+     * knowing they exist.
      *
      * @return Attribute<int|null, never>
      */
     protected function businessId(): Attribute
     {
         return Attribute::make(
-            get: fn (mixed $value, array $attributes) => ($attributes['role'] ?? null) === UserRole::ACCOUNT_MANAGER->value
+            get: fn (mixed $value, array $attributes) => in_array($attributes['role'] ?? null, [UserRole::ACCOUNT_MANAGER->value, UserRole::FULFILMENT_MANAGER->value, UserRole::SUPER_ADMIN->value], true)
                 ? (isset($attributes['active_business_id']) ? (int) $attributes['active_business_id'] : null)
                 : ($value === null ? null : (int) $value),
         );
@@ -134,6 +135,30 @@ class User extends Authenticatable implements PasskeyUser
     public function managedBusinesses(): HasMany
     {
         return $this->hasMany(Business::class, 'account_manager_id');
+    }
+
+    /**
+     * The businesses a fulfilment manager runs the warehouse of.
+     *
+     * @return HasMany<Business, $this>
+     */
+    public function fulfilmentBusinesses(): HasMany
+    {
+        return $this->hasMany(Business::class, 'fulfilment_manager_id');
+    }
+
+    /**
+     * The businesses this person holds in his role (see
+     * UserRole::portfolioColumns): an account manager's or a fulfilment
+     * manager's. Not for eager loading, which has no role to read.
+     *
+     * @return HasMany<Business, $this>
+     */
+    public function portfolio(): HasMany
+    {
+        return $this->role === UserRole::FULFILMENT_MANAGER
+            ? $this->fulfilmentBusinesses()
+            : $this->managedBusinesses();
     }
 
     /**

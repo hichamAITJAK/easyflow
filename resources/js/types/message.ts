@@ -7,8 +7,6 @@ export type ChatPerson = {
     name: string;
     role: UserRole;
     avatar: string | null;
-    /** Delivery guys only: the city they deliver in. */
-    city: string | null;
     /**
      * The person's business, named only where one list holds people of
      * several: the account manager's own menu and the super admin's.
@@ -31,6 +29,14 @@ export type ChatOrder = {
     can_open: boolean;
 };
 
+/** One emoji on a message, with who gave it ("You" for oneself). */
+export type ChatReaction = {
+    emoji: string;
+    count: number;
+    mine: boolean;
+    names: string[];
+};
+
 export type ChatMessage = {
     id: number;
     sender_id: number;
@@ -50,6 +56,8 @@ export type ChatMessage = {
     /** Seconds left to edit, counted by the server when it answered. */
     edit_seconds: number;
     can_delete: boolean;
+    can_react: boolean;
+    reactions: ChatReaction[];
 };
 
 export type ChatConversation = {

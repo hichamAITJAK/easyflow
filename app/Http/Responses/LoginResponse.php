@@ -52,6 +52,10 @@ class LoginResponse implements LoginResponseContract
             return redirect()->route('manager.home');
         }
 
+        if ($user->role === UserRole::FULFILMENT_MANAGER) {
+            return redirect()->route('fulfilment-manager.dashboard');
+        }
+
         // A fulfilment agent's whole job is the scan workspace, and the
         // tenant dashboard shows them nothing they can act on. Sent
         // without ->intended() on purpose: the stored intended URL is
@@ -59,10 +63,6 @@ class LoginResponse implements LoginResponseContract
         // into a 403 immediately after a successful login.
         if ($user->role === UserRole::FULFILMENT_AGENT) {
             return redirect()->route('fulfillment.index');
-        }
-
-        if ($user->role === UserRole::DELIVERY_GUY) {
-            return redirect()->route('delivery.index');
         }
 
         return redirect()->intended(Fortify::redirects('login'));

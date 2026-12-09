@@ -118,17 +118,37 @@ function Meta({
  * total of exactly those lines. Reads the same JSON as the PDF so the two
  * cannot disagree about what was invoiced.
  */
+/**
+ * Where an invoice is read, paid and downloaded. A business's invoices by
+ * default.
+ */
+export type InvoiceEndpoints = {
+    show: (id: number) => string;
+    /** Left out where the reader cannot pay. */
+    paid?: (id: number) => string;
+    download: (id: number) => string;
+};
+
+export const BUSINESS_INVOICE_ENDPOINTS: InvoiceEndpoints = {
+    show: (id) => showInvoice(id).url,
+    paid: (id) => markInvoicePaid(id).url,
+    download: (id) => downloadInvoice(id).url,
+};
+
 export function InvoiceSheet({
     invoiceId,
     canMarkPaid,
     onOpenChange,
+    endpoints = BUSINESS_INVOICE_ENDPOINTS,
 }: {
     invoiceId: number | null;
     canMarkPaid: boolean;
     onOpenChange: (open: boolean) => void;
+    endpoints?: InvoiceEndpoints;
 }) {
     const { t } = useTranslation();
     const open = invoiceId !== null;
+    const showUrl = invoiceId === null ? null : endpoints.show(invoiceId);
 
     // Keyed by invoice id: reopening on another invoice never shows the
     // previous one's lines while the new request is in flight.
@@ -140,13 +160,13 @@ export function InvoiceSheet({
     const [paying, setPaying] = useState(false);
 
     useEffect(() => {
-        if (invoiceId === null) {
+        if (invoiceId === null || showUrl === null) {
             return;
         }
 
         const controller = new AbortController();
 
-        fetch(showInvoice(invoiceId).url, {
+        fetch(showUrl, {
             headers: { Accept: 'application/json' },
             signal: controller.signal,
         })
@@ -167,7 +187,7 @@ export function InvoiceSheet({
             });
 
         return () => controller.abort();
-    }, [invoiceId]);
+    }, [invoiceId, showUrl]);
 
     const current = state.id === invoiceId ? state : null;
     const detail = current?.detail ?? null;
@@ -194,12 +214,13 @@ export function InvoiceSheet({
     const chip = detail ? invoicePayChip(detail.status) : null;
     const showPay =
         canMarkPaid &&
+        endpoints.paid !== undefined &&
         detail !== null &&
         detail.status !== 'paid' &&
         detail.status !== 'cancelled';
 
     const markPaid = () => {
-        if (invoiceId === null) {
+        if (invoiceId === null || endpoints.paid === undefined) {
             return;
         }
 
@@ -207,7 +228,7 @@ export function InvoiceSheet({
         // A partial-free reload: the Entries, By agent and KPI figures all
         // come back from the server with the invoice now paid.
         router.patch(
-            markInvoicePaid(invoiceId).url,
+            endpoints.paid(invoiceId),
             {},
             {
                 preserveScroll: true,
@@ -450,7 +471,7 @@ export function InvoiceSheet({
                             variant="outline"
                             className="h-9 gap-2 bg-card px-4 shadow-xs"
                         >
-                            <a href={downloadInvoice(invoiceId).url}>
+                            <a href={endpoints.download(invoiceId)}>
                                 <Download className="size-4" />
                                 {t('Download PDF')}
                             </a>

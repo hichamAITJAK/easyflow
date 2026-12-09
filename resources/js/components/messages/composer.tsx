@@ -4,6 +4,7 @@ import {
     Image as ImageIcon,
     Package,
     Send,
+    Smile,
     X,
 } from 'lucide-react';
 import {
@@ -14,6 +15,7 @@ import {
     useState,
 } from 'react';
 import type { Ref } from 'react';
+import { EmojiPicker } from '@/components/messages/emoji';
 import { OrderCard } from '@/components/messages/message-row';
 import { Button } from '@/components/ui/button';
 import {
@@ -118,6 +120,23 @@ export function Composer({
     }, []);
 
     const megabytes = Math.round(limits.imageBytes / 1024 / 1024);
+
+    /** Put an emoji where the cursor is (or in place of the selection). */
+    const insertEmoji = (emoji: string) => {
+        const input = field.current;
+        const start = input?.selectionStart ?? body.length;
+        const end = input?.selectionEnd ?? body.length;
+        const next = body.slice(0, start) + emoji + body.slice(end);
+
+        if (next.length > limits.length) {
+            return;
+        }
+
+        write(next);
+
+        const caret = start + emoji.length;
+        requestAnimationFrame(() => input?.setSelectionRange(caret, caret));
+    };
 
     const addPhoto = useCallback(
         (file: File) => {
@@ -292,6 +311,21 @@ export function Composer({
                         }}
                     />
                 )}
+
+                <EmojiPicker
+                    onPick={insertEmoji}
+                    onClose={() => field.current?.focus()}
+                    trigger={
+                        <Button
+                            variant="ghost"
+                            size="icon-lg"
+                            className="size-10 flex-none rounded-full text-muted-foreground"
+                            aria-label={t('Add an emoji')}
+                        >
+                            <Smile className="size-5" />
+                        </Button>
+                    }
+                />
 
                 <Textarea
                     ref={field}

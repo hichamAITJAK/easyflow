@@ -1,7 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import { ConfirmationAgentForm } from '@/components/confirmation-agent-form';
-import { DeliveryGuyForm } from '@/components/delivery-guy-form';
 import { FulfilmentAgentForm } from '@/components/fulfilment-agent-form';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
@@ -29,7 +28,6 @@ export default function UsersEdit({
     const { t } = useTranslation();
 
     const isConfirmation = user.role === 'confirmation_agent';
-    const isDelivery = user.role === 'delivery_guy';
 
     return (
         <>
@@ -53,17 +51,13 @@ export default function UsersEdit({
                             description={
                                 isConfirmation
                                     ? 'Update confirmation agent profile, pay structure, store/product scope, and daily targets.'
-                                    : isDelivery
-                                      ? 'Update the delivery guy profile, city and pay.'
-                                      : 'Update fulfilment agent profile, pay rules, and warehouse status.'
+                                    : 'Update fulfilment agent profile, pay rules, and warehouse status.'
                             }
                         />
                         <Badge variant="outline" className="mt-1 self-start">
                             {isConfirmation
                                 ? t('Confirmation Agent')
-                                : isDelivery
-                                  ? t('Delivery Guy')
-                                  : t('Fulfilment Agent')}
+                                : t('Fulfilment Agent')}
                         </Badge>
                     </div>
                 </div>
@@ -75,13 +69,6 @@ export default function UsersEdit({
                         products={products}
                         avatarOptions={avatarOptions}
                         performanceDefaults={performanceDefaults}
-                        onSuccess={() => router.get(usersIndex())}
-                        onCancel={() => router.get(usersIndex())}
-                    />
-                ) : isDelivery ? (
-                    <DeliveryGuyForm
-                        user={user}
-                        avatarOptions={avatarOptions}
                         onSuccess={() => router.get(usersIndex())}
                         onCancel={() => router.get(usersIndex())}
                     />

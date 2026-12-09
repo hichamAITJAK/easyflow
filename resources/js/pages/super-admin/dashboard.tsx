@@ -1,13 +1,27 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { UserPlus, Wallet } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
     DEFAULT_PERIOD,
     PeriodFilter,
 } from '@/components/dashboard/dashboard-filters';
-import type { DashboardFilterValues } from '@/components/dashboard/dashboard-filters';
+import type {
+    CarrierOption,
+    DashboardFilterValues,
+} from '@/components/dashboard/dashboard-filters';
+import { FinanceRow } from '@/components/dashboard/finance-row';
+import type { FinanceData } from '@/components/dashboard/finance-row';
 import { useChartTip } from '@/components/dashboard/performance-track';
 import { DataTableResetFiltersButton } from '@/components/data-table/data-table-reset-filters-button';
 import { PILL_TABS_LIST, PILL_TABS_TRIGGER } from '@/components/pill-tabs';
+import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -22,8 +36,13 @@ import { useTableFilters } from '@/hooks/use-table-filters';
 import { useTranslation } from '@/hooks/use-translation';
 import ManagerLayout from '@/layouts/manager/layout';
 import SuperAdminLayout from '@/layouts/super-admin/layout';
+import {
+    commissions as fulfilmentCommissions,
+    dashboard as fulfilmentDashboard,
+} from '@/routes/fulfilment-manager';
+import { open as fulfilmentOpenBusiness } from '@/routes/fulfilment-manager/businesses';
 import { dashboard as managerDashboard } from '@/routes/manager';
-import { dashboard } from '@/routes/super-admin';
+import { cashTracking, dashboard } from '@/routes/super-admin';
 import type { PageProps } from '@/types';
 
 /* ────────────────────────── props contract ──────────────────────── */
@@ -81,14 +100,16 @@ type FulfilmentRow = {
 
 type FilterValues = Pick<
     DashboardFilterValues,
-    'period' | 'date_from' | 'date_to'
+    'period' | 'date_from' | 'date_to' | 'carrier'
 > & {
     business?: string;
 };
 
 type Props = {
     /** 'manager' when an account manager reads it for his own businesses. */
-    scope?: 'manager';
+    scope?: 'manager' | 'fulfilment';
+    /** A fulfilment manager's own pay still owed, on his dashboard. */
+    owed?: number;
     filters: FilterValues & {
         businesses: { id: number; name: string }[];
         rangeLabel: string;
@@ -109,6 +130,9 @@ type Props = {
         byCourier: ParcelsCourierRow[];
     };
     team: { confirmers: ConfirmerRow[]; fulfilment: FulfilmentRow[] };
+    /** Every courier account, named "Courier — Business". */
+    carriers: CarrierOption[];
+    finance: FinanceData;
 };
 
 /* ────────────────────────── design tokens ────────────────────────── */
@@ -126,6 +150,7 @@ const FILTER_KEYS: (keyof FilterValues)[] = [
     'period',
     'date_from',
     'date_to',
+    'carrier',
 ];
 
 /* ────────────────────────── shared bits ──────────────────────────── */
@@ -817,9 +842,14 @@ function ParcelsCard({ parcels }: Pick<Props, 'parcels'>) {
 }
 
 /* ─────────────── 4 · Team: confirmers / fulfilment ───────────────── */
-function TeamCard({ team }: Pick<Props, 'team'>) {
+function TeamCard({
+    team,
+    warehouse = false,
+}: Pick<Props, 'team'> & { warehouse?: boolean }) {
     const { t } = useTranslation();
-    const [tab, setTab] = useState<'confirmers' | 'fulfilment'>('confirmers');
+    const [tab, setTab] = useState<'confirmers' | 'fulfilment'>(
+        warehouse ? 'fulfilment' : 'confirmers',
+    );
     const count = team[tab].length;
     const maxParcels = Math.max(...team.fulfilment.map((m) => m.parcels), 1);
 
@@ -837,14 +867,16 @@ function TeamCard({ team }: Pick<Props, 'team'>) {
                                 : t('Fulfilment across your businesses')}
                         </p>
                     </div>
-                    <SegmentedTabs
-                        value={tab}
-                        onChange={setTab}
-                        options={[
-                            { value: 'confirmers', label: t('Confirmers') },
-                            { value: 'fulfilment', label: t('Fulfilment') },
-                        ]}
-                    />
+                    {!warehouse && (
+                        <SegmentedTabs
+                            value={tab}
+                            onChange={setTab}
+                            options={[
+                                { value: 'confirmers', label: t('Confirmers') },
+                                { value: 'fulfilment', label: t('Fulfilment') },
+                            ]}
+                        />
+                    )}
                 </div>
                 <div className="max-h-[352px] overflow-x-auto overflow-y-auto border-t border-border">
                     <table className="w-full text-sm">
@@ -955,6 +987,72 @@ function TeamCard({ team }: Pick<Props, 'team'>) {
 }
 
 /* ────────────────────────── loading skeleton ─────────────────────── */
+/**
+ * The fulfilment manager's two everyday moves: add an agent to one of his
+ * businesses (it opens there, on the new-agent form), and see his pay.
+ */
+function WarehouseActions({
+    businesses,
+    owed,
+}: {
+    businesses: { id: number; name: string }[];
+    owed: number;
+}) {
+    const { t } = useTranslation();
+
+    const addAgent = (id: number) =>
+        router.post(fulfilmentOpenBusiness(id).url, { then: 'new-agent' });
+
+    return (
+        <section
+            data-slot="fm.actions"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-5 shadow-xs"
+        >
+            <Link
+                href={fulfilmentCommissions()}
+                className="group flex items-center gap-3 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+                <span className="flex size-10 items-center justify-center rounded-lg bg-[#16A08E]/12 text-[#0C7D6F]">
+                    <Wallet className="size-[18px]" />
+                </span>
+                <span>
+                    <span className="block text-sm text-muted-foreground">
+                        {t('Owed to you')}
+                    </span>
+                    <span className="block text-xl font-semibold tabular-nums group-hover:underline">
+                        {owed.toLocaleString('en-US', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                        })}{' '}
+                        MAD
+                    </span>
+                </span>
+            </Link>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button disabled={businesses.length === 0}>
+                        <UserPlus />
+                        {t('Add fulfilment agent')}
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-56">
+                    <DropdownMenuLabel>
+                        {t('In which business?')}
+                    </DropdownMenuLabel>
+                    {businesses.map((business) => (
+                        <DropdownMenuItem
+                            key={business.id}
+                            onSelect={() => addAgent(business.id)}
+                        >
+                            {business.name}
+                        </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </section>
+    );
+}
+
 function DashboardSkeleton() {
     return (
         <div className="space-y-4">
@@ -980,8 +1078,14 @@ export default function SuperAdminDashboard(props: Props) {
     // The same page serves an account manager, on his own address and
     // in his own shell.
     const pageUrl =
-        props.scope === 'manager' ? managerDashboard().url : dashboard().url;
-    const Layout = props.scope === 'manager' ? ManagerLayout : SuperAdminLayout;
+        props.scope === 'manager'
+            ? managerDashboard().url
+            : props.scope === 'fulfilment'
+              ? fulfilmentDashboard().url
+              : dashboard().url;
+    const Layout = props.scope ? ManagerLayout : SuperAdminLayout;
+    // A fulfilment manager sees the warehouse side only.
+    const warehouse = props.scope === 'fulfilment';
 
     const { businesses, rangeLabel, ...filters } = props.filters;
     const { draft, updateFilters, resetFilters, hasActiveFilters } =
@@ -1067,10 +1171,39 @@ export default function SuperAdminDashboard(props: Props) {
                 <DashboardSkeleton />
             ) : (
                 <div className="space-y-4">
-                    <TrendCard trend={props.trend} />
-                    <BusinessesCard businesses={props.businesses} />
-                    <ParcelsCard parcels={props.parcels} />
-                    <TeamCard team={props.team} />
+                    {warehouse ? (
+                        <>
+                            <WarehouseActions
+                                businesses={businesses}
+                                owed={props.owed ?? 0}
+                            />
+                            <ParcelsCard parcels={props.parcels} />
+                            <TeamCard team={props.team} warehouse />
+                        </>
+                    ) : (
+                        <>
+                            <TrendCard trend={props.trend} />
+                            <BusinessesCard businesses={props.businesses} />
+                            <FinanceRow
+                                {...props.finance}
+                                carriers={props.carriers}
+                                carrier={draft.carrier}
+                                onCarrierChange={(carrier) =>
+                                    updateFilters({ carrier })
+                                }
+                                link={
+                                    props.scope === 'manager'
+                                        ? null
+                                        : {
+                                              href: cashTracking().url,
+                                              label: t('View cash tracking'),
+                                          }
+                                }
+                            />
+                            <ParcelsCard parcels={props.parcels} />
+                            <TeamCard team={props.team} />
+                        </>
+                    )}
                 </div>
             )}
         </Layout>
