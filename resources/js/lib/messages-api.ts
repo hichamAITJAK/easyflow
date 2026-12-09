@@ -208,8 +208,11 @@ export function sendMessage(
 export function editMessage(
     id: number,
     body: string,
+    wide: boolean,
 ): Promise<{ message: ChatMessage }> {
-    return call(editItem.url(id), { body: { body } });
+    return call(editItem.url(id, { query: wideQuery(wide) }), {
+        body: { body },
+    });
 }
 
 export function deleteMessage(id: number): Promise<{ message: ChatMessage }> {

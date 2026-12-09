@@ -227,7 +227,7 @@ export function MessagesBoard({
                                 onDiscard={chat.discard}
                                 onEdit={chat.edit}
                                 onRemove={chat.remove}
-                                canEdit={chat.canEdit}
+                                editTimeLeft={chat.editTimeLeft}
                             />
                         ) : (
                             <Empty className="m-auto">

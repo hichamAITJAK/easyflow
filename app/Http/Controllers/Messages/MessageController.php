@@ -366,7 +366,7 @@ class MessageController extends Controller
         $message->load($this->messageRelations());
 
         return response()->json([
-            'message' => $this->presentMessages(new EloquentCollection([$message]), $user, $conversation)[0],
+            'message' => $this->presentMessages(new EloquentCollection([$message]), $user, $conversation, $this->wide($request))[0],
         ]);
     }
 

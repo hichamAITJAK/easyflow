@@ -225,7 +225,10 @@ test('a message is edited for a few minutes only, and the first text is kept', f
     $admin = chatUser(UserRole::ADMIN);
     $agent = chatUser(UserRole::CONFIRMATION_AGENT, $admin->business_id);
 
-    $id = say($admin, $agent, ['body' => 'Building 3'])->json('message.id');
+    $sent = say($admin, $agent, ['body' => 'Building 3'])->assertCreated();
+    $id = $sent->json('message.id');
+
+    expect($sent->json('message.edit_seconds'))->toBeGreaterThan(0);
 
     $this->actingAs($agent)->postJson(route('messages.items.edit', $id), ['body' => 'Hacked'])->assertForbidden();
 
@@ -234,6 +237,10 @@ test('a message is edited for a few minutes only, and the first text is kept', f
         ->assertJsonPath('message.body', 'Building 4')
         ->assertJsonPath('message.edited', true);
 
+    $this->actingAs($admin)->postJson(route('messages.items.edit', $id), ['body' => 'Building 4, second floor'])
+        ->assertOk()
+        ->assertJsonPath('message.body', 'Building 4, second floor');
+
     $message = Message::findOrFail($id);
     expect($message->original_body)->toBe('Building 3')
         ->and($message->edited_at)->not->toBeNull();
@@ -241,7 +248,29 @@ test('a message is edited for a few minutes only, and the first text is kept', f
     $this->travel(Message::EDIT_MINUTES + 1)->minutes();
 
     $this->actingAs($admin)->postJson(route('messages.items.edit', $id), ['body' => 'Building 5'])->assertStatus(422);
-    expect($message->fresh()->body)->toBe('Building 4');
+    expect($message->fresh()->body)->toBe('Building 4, second floor');
+});
+
+test('editing from the account manager inbox keeps an attached order from another managed business', function () {
+    $first = chatUser(UserRole::ADMIN);
+    $second = chatUser(UserRole::ADMIN);
+    $manager = chatManager($second->business_id);
+    $service = app(AccountManagerService::class);
+    $service->assign($manager, [$first->business_id => 5, $second->business_id => 5]);
+
+    $order = makeOrder($second->business_id);
+    $id = say($manager->fresh(), $second, ['body' => 'Please check.', 'order_id' => $order->id])
+        ->assertCreated()
+        ->json('message.id');
+
+    $service->open($manager->fresh(), Business::findOrFail($first->business_id));
+
+    $this->actingAs($manager->fresh())
+        ->postJson(route('messages.items.edit', ['message' => $id, 'wide' => 1]), ['body' => 'Please check today.'])
+        ->assertOk()
+        ->assertJsonPath('message.body', 'Please check today.')
+        ->assertJsonPath('message.order.id', $order->id)
+        ->assertJsonPath('message.order.can_open', false);
 });
 
 test('deleting a message leaves a line in its place and removes its photo', function () {

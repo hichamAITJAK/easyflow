@@ -166,9 +166,9 @@ export function useMessages(options: {
         });
     }, []);
 
-    const canEdit = useCallback(
-        (message: ChatMessage): boolean =>
-            (editUntil.current.get(message.id) ?? 0) > Date.now(),
+    const editTimeLeft = useCallback(
+        (id: number): number =>
+            Math.max(0, (editUntil.current.get(id) ?? 0) - Date.now()),
         [],
     );
 
@@ -681,7 +681,7 @@ export function useMessages(options: {
         (message: ChatMessage) => {
             noteDeadlines([message]);
             setThread((state) =>
-                state
+                state?.messages.some((entry) => entry.id === message.id)
                     ? { ...state, messages: merge(state.messages, [message]) }
                     : state,
             );
@@ -691,8 +691,8 @@ export function useMessages(options: {
 
     const edit = useCallback(
         (id: number, body: string) =>
-            editMessage(id, body).then(({ message }) => replace(message)),
-        [replace],
+            editMessage(id, body, wide).then(({ message }) => replace(message)),
+        [replace, wide],
     );
 
     const remove = useCallback(
@@ -720,6 +720,6 @@ export function useMessages(options: {
         discard,
         edit,
         remove,
-        canEdit,
+        editTimeLeft,
     };
 }

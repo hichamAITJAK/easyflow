@@ -177,8 +177,9 @@ export function MessageRow({
     showName,
     showMeta,
     first,
-    canReply,
-    canEdit,
+    canWrite,
+    editTimeLeft,
+    maxLength,
     onReply,
     onSaveEdit,
     onDelete,
@@ -197,9 +198,9 @@ export function MessageRow({
     showName: boolean;
     showMeta: boolean;
     first: boolean;
-    canReply: boolean;
-    /** Asked when the menu opens: the few minutes may have just run out. */
-    canEdit: () => boolean;
+    canWrite: boolean;
+    editTimeLeft: (id: number) => number;
+    maxLength: number;
     onReply: () => void;
     onSaveEdit: (body: string) => Promise<void>;
     onDelete: () => void;
@@ -209,8 +210,50 @@ export function MessageRow({
 }) {
     const { t, locale } = useTranslation();
     const [editing, setEditing] = useState(false);
-    const [editable, setEditable] = useState(false);
+    const [editExpired, setEditExpired] = useState(false);
+    const editButton = useRef<HTMLButtonElement>(null);
+    const actionsButton = useRef<HTMLButtonElement>(null);
+    const restoreFocus = useRef(false);
     const right = tone !== 'theirs';
+    const { id, edit_seconds: editSeconds } = message;
+    const showEdit =
+        canWrite &&
+        tone === 'mine' &&
+        !message.deleted &&
+        Boolean(message.body) &&
+        editSeconds > 0 &&
+        !editExpired;
+
+    useEffect(() => {
+        if (!showEdit) {
+            return;
+        }
+
+        const timer = window.setTimeout(
+            () => setEditExpired(true),
+            editTimeLeft(id),
+        );
+
+        return () => window.clearTimeout(timer);
+    }, [editTimeLeft, id, showEdit]);
+
+    useEffect(() => {
+        if (!editing && restoreFocus.current) {
+            restoreFocus.current = false;
+            (editButton.current ?? actionsButton.current)?.focus();
+        }
+    }, [editing]);
+
+    const beginEdit = () => {
+        if (editTimeLeft(id) === 0) {
+            setEditExpired(true);
+
+            return;
+        }
+
+        restoreFocus.current = true;
+        setEditing(true);
+    };
 
     const copy = () => {
         if (!message.body) {
@@ -226,7 +269,7 @@ export function MessageRow({
     const hasMenu =
         !message.deleted &&
         !editing &&
-        (canReply || Boolean(message.body) || message.can_delete);
+        (canWrite || Boolean(message.body) || message.can_delete);
 
     return (
         <div
@@ -257,9 +300,10 @@ export function MessageRow({
                     </span>
                 )}
 
-                {editing ? (
+                {editing && !message.deleted ? (
                     <EditBox
                         initial={message.body ?? ''}
+                        maxLength={maxLength}
                         onCancel={() => setEditing(false)}
                         onSave={(body) =>
                             onSaveEdit(body).then(() => setEditing(false))
@@ -352,57 +396,77 @@ export function MessageRow({
             </div>
 
             {hasMenu && (
-                <DropdownMenu
-                    onOpenChange={(open) => open && setEditable(canEdit())}
-                >
-                    <DropdownMenuTrigger asChild>
+                <div className="mb-5 flex flex-none items-center self-center">
+                    {showEdit && (
                         <Button
+                            ref={editButton}
+                            type="button"
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={t('Message actions')}
-                            className={cn(
-                                'mb-5 flex-none self-center rounded-full text-muted-foreground opacity-0 group-hover/message:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100',
-                            )}
+                            aria-label={t('Edit message')}
+                            title={t('Edit message')}
+                            onClick={beginEdit}
+                            className="rounded-full text-muted-foreground"
                         >
-                            <MoreHorizontal />
+                            <Pencil aria-hidden />
                         </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                        align={right ? 'end' : 'start'}
-                        className="min-w-44"
-                    >
-                        {canReply && (
-                            <DropdownMenuItem onSelect={onReply}>
-                                <CornerUpLeft />
-                                {t('Reply')}
-                            </DropdownMenuItem>
-                        )}
-                        {message.body && (
-                            <DropdownMenuItem onSelect={copy}>
-                                <Copy />
-                                {t('Copy text')}
-                            </DropdownMenuItem>
-                        )}
-                        {editable && message.body && (
-                            <DropdownMenuItem onSelect={() => setEditing(true)}>
-                                <Pencil />
-                                {t('Edit')}
-                            </DropdownMenuItem>
-                        )}
-                        {message.can_delete && (
-                            <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                    variant="destructive"
-                                    onSelect={onDelete}
-                                >
-                                    <Trash2 />
-                                    {t('Delete')}
+                    )}
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                ref={actionsButton}
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t('Message actions')}
+                                className={cn(
+                                    'flex-none rounded-full text-muted-foreground opacity-0 group-hover/message:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100',
+                                )}
+                            >
+                                <MoreHorizontal />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                            align={right ? 'end' : 'start'}
+                            className="min-w-44"
+                            onCloseAutoFocus={(event: Event) => {
+                                if (restoreFocus.current) {
+                                    event.preventDefault();
+                                }
+                            }}
+                        >
+                            {canWrite && (
+                                <DropdownMenuItem onSelect={onReply}>
+                                    <CornerUpLeft />
+                                    {t('Reply')}
                                 </DropdownMenuItem>
-                            </>
-                        )}
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                            )}
+                            {message.body && (
+                                <DropdownMenuItem onSelect={copy}>
+                                    <Copy />
+                                    {t('Copy text')}
+                                </DropdownMenuItem>
+                            )}
+                            {showEdit && (
+                                <DropdownMenuItem onSelect={beginEdit}>
+                                    <Pencil />
+                                    {t('Edit')}
+                                </DropdownMenuItem>
+                            )}
+                            {message.can_delete && (
+                                <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                        variant="destructive"
+                                        onSelect={onDelete}
+                                    >
+                                        <Trash2 />
+                                        {t('Delete')}
+                                    </DropdownMenuItem>
+                                </>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
             )}
         </div>
     );
@@ -410,10 +474,12 @@ export function MessageRow({
 
 function EditBox({
     initial,
+    maxLength,
     onCancel,
     onSave,
 }: {
     initial: string;
+    maxLength: number;
     onCancel: () => void;
     onSave: (body: string) => Promise<void>;
 }) {
@@ -465,11 +531,17 @@ function EditBox({
             <Textarea
                 ref={field}
                 value={value}
+                maxLength={maxLength}
+                readOnly={saving}
                 dir="auto"
                 aria-label={t('Edit message')}
                 aria-invalid={error ? true : undefined}
                 onChange={(event) => setValue(event.target.value)}
                 onKeyDown={(event) => {
+                    if (saving || event.nativeEvent.isComposing) {
+                        return;
+                    }
+
                     if (event.key === 'Escape') {
                         event.preventDefault();
                         onCancel();
@@ -481,7 +553,10 @@ function EditBox({
                 className="max-h-48 min-h-16 bg-card"
             />
             {error && (
-                <p className="text-xs font-medium text-destructive-text">
+                <p
+                    role="alert"
+                    className="text-xs font-medium text-destructive-text"
+                >
                     {t(error)}
                 </p>
             )}
@@ -489,7 +564,12 @@ function EditBox({
                 <span className="mr-auto hidden text-xs text-muted-foreground sm:block">
                     {t('Enter to save · Esc to cancel')}
                 </span>
-                <Button variant="outline" size="sm" onClick={onCancel}>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={saving}
+                    onClick={onCancel}
+                >
                     {t('Cancel')}
                 </Button>
                 <Button
