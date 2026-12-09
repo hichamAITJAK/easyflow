@@ -110,6 +110,22 @@ return [
     | has connected an account.
     |
     */
+    /*
+    |--------------------------------------------------------------------------
+    | Olivraison
+    |--------------------------------------------------------------------------
+    |
+    | An API key / secret key pair used only to sync Olivraison's city list
+    | before any business has connected an account (see
+    | SyncCourierCitiesCommand). Shipments use each delivery account's own
+    | keys.
+    |
+    */
+    'olivraison' => [
+        'api_key' => env('OLIVRAISON_API_KEY'),
+        'secret_key' => env('OLIVRAISON_SECRET_KEY'),
+    ],
+
     'onessta' => [
         'partner_token' => env('ONESSTA_PARTNER_TOKEN'),
         'webhook_secret' => env('ONESSTA_WEBHOOK_SECRET'),

@@ -503,6 +503,45 @@ export function ConnectCourierDialog({
                                         </Field>
                                     </>
                                 )}
+                                {courier.slug === 'Olivraison' && (
+                                    <>
+                                        <Field>
+                                            <FieldLabel htmlFor="api_key">
+                                                {t('Olivraison API key')}
+                                            </FieldLabel>
+                                            <Input
+                                                id="api_key"
+                                                name="api_key"
+                                                required
+                                                autoComplete="off"
+                                                placeholder="api-…"
+                                            />
+                                            <FieldError>
+                                                {errors.api_key}
+                                            </FieldError>
+                                        </Field>
+                                        <Field>
+                                            <FieldLabel htmlFor="secret_key">
+                                                {t('Olivraison secret key')}
+                                            </FieldLabel>
+                                            <Input
+                                                id="secret_key"
+                                                name="secret_key"
+                                                type="password"
+                                                required
+                                                autoComplete="off"
+                                            />
+                                            <FieldDescription>
+                                                {t(
+                                                    'Ask Olivraison for your partner API key and secret key.',
+                                                )}
+                                            </FieldDescription>
+                                            <FieldError>
+                                                {errors.secret_key}
+                                            </FieldError>
+                                        </Field>
+                                    </>
+                                )}
                                 {courier.slug === 'FORCELOG' && (
                                     <Field>
                                         <FieldLabel htmlFor="api_key">

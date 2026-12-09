@@ -56,6 +56,12 @@ class DeliveryCourrierSeeder extends Seeder
                 'description' => 'Moroccan delivery courier covering more than 1500 cities, with COD.',
                 'logo' => '/assets/images/havana_icon.png',
             ],
+            [
+                'name' => Courier::OLIVRAISON->value,
+                'slug' => Courier::OLIVRAISON->value,
+                'description' => 'Moroccan delivery courier offering nationwide COD parcel delivery.',
+                'logo' => '/assets/images/olivraison_icon.png',
+            ],
         ];
 
         foreach ($couriers as $courier) {

@@ -10,11 +10,13 @@ use App\Services\Connectivity\Ameex\AmeexClient;
 use App\Services\Connectivity\Coliix\ColiixClient;
 use App\Services\Connectivity\ForceLog\ForceLogClient;
 use App\Services\Connectivity\Havana\HavanaClient;
+use App\Services\Connectivity\Olivraison\OlivraisonClient;
 use App\Services\Connectivity\Onessta\OnesstaClient;
 use App\Services\Connectivity\OzonExpress\OzonExpressClient;
 use App\Services\Connectivity\Sendit\AuthService;
 use App\Services\Connectivity\Sendit\DistrictService;
 use App\Services\Operations\Couriers\CourierTariffService;
+use App\Services\Operations\Couriers\OlivraisonService;
 use App\Services\Operations\Couriers\OnesstaService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\ConnectionException;
@@ -127,6 +129,26 @@ trait ConnectsDeliveryAccount
                 $status = DeliveryAccountStatus::ACTIVE;
             } catch (ConnectionException) {
                 return back()->withErrors(['api_key' => __('Could not reach Havana Express — check your connection and try again.')]);
+            }
+        } elseif ($courier->slug === Courier::OLIVRAISON->value) {
+            $credentials = ['api_key' => $data['api_key'], 'secret_key' => $data['secret_key']];
+
+            // Olivraison trades the key pair for a token at /auth/login,
+            // which is the check. Its city list is authenticated too, and
+            // is refreshed with the same keys.
+            $client = new OlivraisonClient($data['api_key'], $data['secret_key']);
+
+            try {
+                if (! $client->verifyCredentials()) {
+                    return back()->withErrors(['secret_key' => __('Those Olivraison credentials were rejected. Double-check them and try again.')]);
+                }
+
+                OlivraisonService::upsertCities($client->getCities());
+                $status = DeliveryAccountStatus::ACTIVE;
+            } catch (ConnectionException) {
+                return back()->withErrors(['secret_key' => __('Could not reach Olivraison — check your connection and try again.')]);
+            } catch (RequestException) {
+                return back()->withErrors(['secret_key' => __('Olivraison could not process that request right now. Try again in a moment.')]);
             }
         } elseif ($courier->slug === Courier::FORCELOG->value) {
             $credentials = ['api_key' => $data['api_key']];

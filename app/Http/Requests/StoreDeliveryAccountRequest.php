@@ -35,9 +35,9 @@ class StoreDeliveryAccountRequest extends FormRequest
                 Rule::exists('delevery_courrier_cities', 'id')->where('courrier_id', $this->input('courier_id')),
             ],
             'public_key' => [Rule::requiredIf($courierSlug === Courier::SENDIT->value), 'string'],
-            'secret_key' => [Rule::requiredIf($courierSlug === Courier::SENDIT->value), 'string'],
+            'secret_key' => [Rule::requiredIf(in_array($courierSlug, [Courier::SENDIT->value, Courier::OLIVRAISON->value], true)), 'string'],
             'ozon_id' => [Rule::requiredIf($courierSlug === Courier::OZONEXPRESS->value), 'string'],
-            'api_key' => [Rule::requiredIf(in_array($courierSlug, [Courier::OZONEXPRESS->value, Courier::COLIIX->value, Courier::FORCELOG->value, Courier::AMEEX->value, Courier::ONESSTA->value, Courier::HAVANA->value], true)), 'string'],
+            'api_key' => [Rule::requiredIf(in_array($courierSlug, [Courier::OZONEXPRESS->value, Courier::COLIIX->value, Courier::FORCELOG->value, Courier::AMEEX->value, Courier::ONESSTA->value, Courier::HAVANA->value, Courier::OLIVRAISON->value], true)), 'string'],
             'client_id' => [Rule::requiredIf(in_array($courierSlug, [Courier::COLIIX->value, Courier::ONESSTA->value], true)), 'string'],
             'api_id' => [Rule::requiredIf($courierSlug === Courier::AMEEX->value), 'string'],
             // Havana only: the secret its dashboard shows next to the webhook
@@ -80,7 +80,7 @@ class StoreDeliveryAccountRequest extends FormRequest
             'label' => 'account label',
             'collect_city_id' => 'collect city',
             'public_key' => 'Sendit public key',
-            'secret_key' => 'Sendit secret key',
+            'secret_key' => $courierSlug === Courier::OLIVRAISON->value ? 'Olivraison secret key' : 'Sendit secret key',
             'ozon_id' => 'OzonExpress customer ID',
             'client_id' => $courierSlug === Courier::ONESSTA->value ? 'Onessta Client-ID' : 'Coliix client ID',
             'api_id' => 'Ameex API ID',
@@ -90,6 +90,7 @@ class StoreDeliveryAccountRequest extends FormRequest
                 Courier::AMEEX->value => 'Ameex API key',
                 Courier::ONESSTA->value => 'Onessta API-Key',
                 Courier::HAVANA->value => 'Havana Express API key',
+                Courier::OLIVRAISON->value => 'Olivraison API key',
                 default => 'OzonExpress API key',
             },
         ];
