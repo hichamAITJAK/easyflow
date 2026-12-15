@@ -134,7 +134,10 @@ class ProductVariantWriter
             $keptIds[] = $variant->id;
         }
 
+        // A query-builder delete fires no model events, so the stock cache
+        // the deleted variants fed must be refreshed by hand.
         $product->variants()->whereNotIn('id', $keptIds)->delete();
+        Product::refreshStockCache($product->id);
     }
 
     /**

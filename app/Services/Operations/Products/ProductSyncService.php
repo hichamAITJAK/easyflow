@@ -185,6 +185,9 @@ class ProductSyncService
             $variant->optionValues()->sync($valueIds);
         }
 
+        // A query-builder delete fires no model events, so the stock cache
+        // the deleted variants fed must be refreshed by hand.
         $product->variants()->whereNotIn('id', $keptVariantIds)->delete();
+        Product::refreshStockCache($product->id);
     }
 }

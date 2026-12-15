@@ -36,6 +36,25 @@ class ProductVariant extends Model
     /** @use HasFactory<ProductVariantFactory> */
     use HasFactory, SoftDeletes;
 
+    /**
+     * A variant's stock feeds its product's cached total (see
+     * Product::refreshStockCache()), so any change to a variant's count —
+     * including its creation, (un)deletion, or a stock deduction — refreshes
+     * the parent. Bulk query-builder deletes skip these events; their call
+     * sites refresh explicitly.
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (self $variant) {
+            if ($variant->wasRecentlyCreated || $variant->wasChanged('inventory_quantity')) {
+                Product::refreshStockCache($variant->product_id);
+            }
+        });
+
+        static::deleted(fn (self $variant) => Product::refreshStockCache($variant->product_id));
+        static::restored(fn (self $variant) => Product::refreshStockCache($variant->product_id));
+    }
+
     protected function casts(): array
     {
         return [

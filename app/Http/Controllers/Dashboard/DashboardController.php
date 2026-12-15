@@ -236,10 +236,10 @@ class DashboardController extends Controller
 
         if ($lowCount > 0) {
             $lowest = $lowStock()
-                ->selectRaw('products.name, '.Product::STOCK_SQL.' as stock')
-                ->orderByRaw(Product::STOCK_SQL)
+                ->select('products.name', 'products.stock_cached as stock')
+                ->orderBy('products.stock_cached')
                 ->first();
-            $outOfStock = $lowStock()->whereRaw(Product::STOCK_SQL.' <= 0')->exists();
+            $outOfStock = $lowStock()->where('products.stock_cached', '<=', 0)->exists();
 
             $alerts[] = [
                 'severity' => $outOfStock ? 'critical' : 'warning',

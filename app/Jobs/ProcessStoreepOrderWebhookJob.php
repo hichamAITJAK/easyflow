@@ -36,6 +36,15 @@ class ProcessStoreepOrderWebhookJob implements ShouldQueue
     use Queueable;
 
     /**
+     * Bounded retries instead of the queue's default: the first attempts
+     * may each be spent waiting on a product sync (the release() below
+     * consumes an attempt), so this leaves room for those three waits plus
+     * one real retry after a processing failure (e.g. the re-fetch below
+     * rethrowing on a rate limit).
+     */
+    public int $tries = 5;
+
+    /**
      * How long to wait before retrying once a product sync has been
      * kicked off for the store, and how many times to do so before giving
      * up and processing the order anyway with whatever products exist.
@@ -43,6 +52,27 @@ class ProcessStoreepOrderWebhookJob implements ShouldQueue
     private const PRODUCT_SYNC_RETRY_DELAY_SECONDS = 300;
 
     private const MAX_PRODUCT_SYNC_RETRIES = 3;
+
+    /**
+     * @return array<int, int> seconds before each retry after a failure
+     */
+    public function backoff(): array
+    {
+        return [60, 300];
+    }
+
+    /**
+     * Retries exhausted: without this the order would silently never make
+     * it into EasyFlow — log enough to replay it by hand.
+     */
+    public function failed(?Throwable $exception): void
+    {
+        Log::error('Storeep order webhook job permanently failed; the order was not synced.', [
+            'store_id' => $this->store->id,
+            'external_order_id' => $this->orderId(),
+            'exception' => $exception?->getMessage(),
+        ]);
+    }
 
     /**
      * @param  array<string, mixed>  $payload

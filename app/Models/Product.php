@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property int $id
@@ -27,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $description_html
  * @property float|null $price
  * @property int|null $inventory_quantity
+ * @property int|null $stock_cached
  * @property string|null $public_url
  * @property string|null $thumbnail
  * @property array<int, string>|null $tags
@@ -50,8 +52,43 @@ class Product extends Model
      * Units on hand, as the products table shows them: the variants' total
      * when it has variants, else its own count. Null when stock is not
      * tracked, which never counts as low.
+     *
+     * Only refreshStockCache() and the backfill migration evaluate this —
+     * queries read the indexed `stock_cached` column it maintains instead,
+     * so the low-stock filter never scans the whole products table.
      */
-    public const STOCK_SQL = 'coalesce((select sum(pv.inventory_quantity) from product_variants pv where pv.product_id = products.id), products.inventory_quantity)';
+    public const STOCK_SQL = 'coalesce((select sum(pv.inventory_quantity) from product_variants pv where pv.product_id = products.id and pv.deleted_at is null), products.inventory_quantity)';
+
+    /**
+     * Keep stock_cached in step with the product's own count; variant-level
+     * changes do the same through ProductVariant::booted(). Bulk writes that
+     * skip model events (query-builder deletes) must call
+     * refreshStockCache() themselves.
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (self $product) {
+            if ($product->wasRecentlyCreated || $product->wasChanged('inventory_quantity')) {
+                self::refreshStockCache($product->id);
+            }
+        });
+    }
+
+    /**
+     * Recompute stock_cached for the given products in one UPDATE. Uses the
+     * query builder on purpose: no model events, so the saved() hook above
+     * can never recurse.
+     */
+    public static function refreshStockCache(int ...$ids): void
+    {
+        if ($ids === []) {
+            return;
+        }
+
+        DB::table('products')
+            ->whereIn('id', $ids)
+            ->update(['stock_cached' => DB::raw(self::STOCK_SQL)]);
+    }
 
     /**
      * @param  Builder<self>  $query
@@ -59,7 +96,8 @@ class Product extends Model
     #[Scope]
     protected function lowStock(Builder $query): void
     {
-        $query->whereRaw(self::STOCK_SQL.' < ?', [self::LOW_STOCK_THRESHOLD]);
+        // stock_cached is NULL for untracked stock, which `<` excludes.
+        $query->where('products.stock_cached', '<', self::LOW_STOCK_THRESHOLD);
     }
 
     protected function casts(): array
@@ -67,6 +105,7 @@ class Product extends Model
         return [
             'price' => 'decimal:2',
             'inventory_quantity' => 'integer',
+            'stock_cached' => 'integer',
             'stock_managed_locally' => 'boolean',
             'tags' => 'array',
             'status' => 'boolean',

@@ -7,10 +7,12 @@ use App\Enums\OrderReturnReason;
 use App\Interfaces\DeliveryCourierInterface;
 use App\Interfaces\ProvidesTrackingHistory;
 use App\Models\CourierTrackingEvent;
+use App\Models\DeliveryAccount;
 use App\Models\Order;
 use App\Services\Operations\IntegrationManagerService;
 use App\Services\Operations\Orders\OrderService;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Log;
@@ -53,9 +55,8 @@ class SyncDeliveryStatusesCommand extends Command
      * "still in flight" a cheap indexed lookup instead of a
      * delivery_status NOT IN (...) scan.
      *
-     * Orders are grouped by delivery_account_id in PHP after the fetch, so
-     * each courier client is built once per account rather than once per
-     * order — that grouping isn't pushed into the query/index itself.
+     * Orders are processed one delivery account at a time, so each courier
+     * client is built once per account rather than once per order.
      */
     public function handle(): int
     {
@@ -69,21 +70,28 @@ class SyncDeliveryStatusesCommand extends Command
         // Parcels still on their way, plus orders that carry a tracking
         // number but have no delivery status yet (a parcel created outside
         // EasyFlow): those take the courier's status on their first sync.
-        $orders = Order::query()
+        $baseQuery = fn () => Order::query()
             ->when(
                 ! $this->option('history'),
                 fn ($query) => $query->where(fn ($query) => $query->where('is_delivery_active', true)->orWhereNull('delivery_status')),
             )
             ->whereNotNull('courier_tracking_number')
             ->whereNotNull('delivery_account_id')
-            ->when($businessId, fn ($query) => $query->where('business_id', $businessId))
-            ->with('deliveryAccount.courier')
-            ->get();
+            ->when($businessId, fn ($query) => $query->where('business_id', $businessId));
 
         $failures = 0;
+        $total = 0;
 
-        foreach ($orders->groupBy('delivery_account_id') as $accountOrders) {
-            $account = $accountOrders->first()->deliveryAccount;
+        // One account at a time, its orders in chunks: the full in-flight
+        // set across every business never sits in memory at once, and the
+        // courier client is still built once per account. chunkById (not
+        // chunk) because updateDeliveryStatus() flips is_delivery_active,
+        // the very column the query filters on — offset paging would skip
+        // rows as the filtered set shrinks under it.
+        $accountIds = $baseQuery()->distinct()->pluck('delivery_account_id');
+
+        foreach ($accountIds as $accountId) {
+            $account = DeliveryAccount::withoutGlobalScopes()->with('courier')->find((int) $accountId);
 
             if (! $account) {
                 continue;
@@ -93,53 +101,60 @@ class SyncDeliveryStatusesCommand extends Command
             $updated = 0;
             $checked = 0;
 
-            foreach ($accountOrders as $order) {
-                $checked++;
+            $baseQuery()
+                ->where('delivery_account_id', $accountId)
+                ->chunkById(500, function (EloquentCollection $orders) use ($courier, &$updated, &$checked, &$failures) {
+                    /** @var EloquentCollection<int, Order> $orders */
+                    foreach ($orders as $order) {
+                        $checked++;
 
-                // A finished parcel (only reached with --history) gets its
-                // history filled in; its status is left exactly as it is.
-                $finished = ! $order->is_delivery_active && $order->delivery_status !== null;
+                        // A finished parcel (only reached with --history) gets its
+                        // history filled in; its status is left exactly as it is.
+                        $finished = ! $order->is_delivery_active && $order->delivery_status !== null;
 
-                if ($finished && ! $courier instanceof ProvidesTrackingHistory) {
-                    continue;
-                }
+                        if ($finished && ! $courier instanceof ProvidesTrackingHistory) {
+                            continue;
+                        }
 
-                try {
-                    $newStatus = $courier instanceof ProvidesTrackingHistory
-                        ? $this->syncHistory($order, $courier)
-                        : $this->currentStatus($order, $courier);
+                        try {
+                            $newStatus = $courier instanceof ProvidesTrackingHistory
+                                ? $this->syncHistory($order, $courier)
+                                : $this->currentStatus($order, $courier);
 
-                    if ($finished) {
-                        continue;
+                            if ($finished) {
+                                continue;
+                            }
+
+                            if ($newStatus !== null && $newStatus !== $order->delivery_status) {
+                                // Couriers only ever give us a raw status label, never
+                                // a structured reason — RETURNED_IN_TRANSIT is the one
+                                // transition updateDeliveryStatus() requires a reason
+                                // code for, so OTHER stands in for "courier-reported,
+                                // no further detail available" here.
+                                $returnReasonCode = $newStatus === OrderDeliveryStatus::RETURNED_IN_TRANSIT
+                                    ? OrderReturnReason::OTHER
+                                    : null;
+
+                                $this->orderService->updateDeliveryStatus($order, $newStatus, returnReasonCode: $returnReasonCode);
+                                $updated++;
+                            }
+                        } catch (RequestException|ConnectionException|InvalidArgumentException $e) {
+                            $failures++;
+                            $this->warn("Order #{$order->id} [{$order->reference}]: {$e->getMessage()}");
+                        } catch (Throwable $e) {
+                            $failures++;
+                            $this->error("Order #{$order->id} [{$order->reference}]: {$e->getMessage()}");
+                        }
                     }
+                });
 
-                    if ($newStatus !== null && $newStatus !== $order->delivery_status) {
-                        // Couriers only ever give us a raw status label, never
-                        // a structured reason — RETURNED_IN_TRANSIT is the one
-                        // transition updateDeliveryStatus() requires a reason
-                        // code for, so OTHER stands in for "courier-reported,
-                        // no further detail available" here.
-                        $returnReasonCode = $newStatus === OrderDeliveryStatus::RETURNED_IN_TRANSIT
-                            ? OrderReturnReason::OTHER
-                            : null;
-
-                        $this->orderService->updateDeliveryStatus($order, $newStatus, returnReasonCode: $returnReasonCode);
-                        $updated++;
-                    }
-                } catch (RequestException|ConnectionException|InvalidArgumentException $e) {
-                    $failures++;
-                    $this->warn("Order #{$order->id} [{$order->reference}]: {$e->getMessage()}");
-                } catch (Throwable $e) {
-                    $failures++;
-                    $this->error("Order #{$order->id} [{$order->reference}]: {$e->getMessage()}");
-                }
-            }
+            $total += $checked;
 
             $this->info("{$account->label} ({$account->courier->name}): {$checked} checked, {$updated} updated.");
         }
 
         Log::channel(self::LOG_CHANNEL)->info('Sync finished.', [
-            'orders' => $orders->count(),
+            'orders' => $total,
             'failures' => $failures,
         ]);
 

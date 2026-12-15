@@ -16,6 +16,7 @@ use App\Support\StoreConnectionHealth;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
@@ -201,49 +202,63 @@ class OrderSyncService
             'raw_payload' => $data,
         ];
 
-        // withTrashed(): a soft-deleted order still occupies the
-        // (store_id, external_order_id) unique slot at the DB level, but
-        // exists()'s check excludes trashed rows by default — without this
-        // it would try an INSERT and collide with the trashed row's unique
-        // constraint instead of updating it.
-        $isNew = ! Order::withTrashed()->where($lookup)->exists();
+        // One transaction for the order row AND its line items: a failure
+        // in the item sync must never leave a half-imported order behind
+        // (reference minted, items missing) — on retry the whole upsert
+        // simply runs again.
+        $order = DB::transaction(function () use ($store, $data, $lookup, $values, $productsByExternalId, $variantsByProductId) {
+            // withTrashed(): a soft-deleted order still occupies the
+            // (store_id, external_order_id) unique slot at the DB level, but
+            // exists()'s check excludes trashed rows by default — without this
+            // it would try an INSERT and collide with the trashed row's unique
+            // constraint instead of updating it.
+            $isNew = ! Order::withTrashed()->where($lookup)->exists();
 
-        // confirmation_status is intentionally excluded from $values above:
-        // it must only ever be set on insert, never on update — re-syncing
-        // an existing order must never reset a status a call-center agent
-        // has already moved forward (confirmation is a call-center concept
-        // the platform has no notion of, so every fresh sync starts here
-        // regardless of the platform's own payment/fulfillment status).
-        //
-        // is_test is likewise insert-only (UC-25): derived once, from
-        // whether any line item's matched product is itself flagged test,
-        // at the moment this order first arrives — not re-evaluated on
-        // every re-sync, same as the duplicate/blacklist checks it feeds.
-        if ($isNew) {
-            $values['confirmation_status'] = OrderConfirmationStatus::NEW->value;
-            $values['is_test'] = $this->hasTestProduct($data['line_items'] ?? [], $productsByExternalId);
-        }
+            // confirmation_status is intentionally excluded from $values above:
+            // it must only ever be set on insert, never on update — re-syncing
+            // an existing order must never reset a status a call-center agent
+            // has already moved forward (confirmation is a call-center concept
+            // the platform has no notion of, so every fresh sync starts here
+            // regardless of the platform's own payment/fulfillment status).
+            //
+            // is_test is likewise insert-only (UC-25): derived once, from
+            // whether any line item's matched product is itself flagged test,
+            // at the moment this order first arrives — not re-evaluated on
+            // every re-sync, same as the duplicate/blacklist checks it feeds.
+            if ($isNew) {
+                $values['confirmation_status'] = OrderConfirmationStatus::NEW->value;
+                $values['is_test'] = $this->hasTestProduct($data['line_items'] ?? [], $productsByExternalId);
+            }
 
-        $order = Order::withTrashed()->updateOrCreate($lookup, $values);
+            $order = Order::withTrashed()->updateOrCreate($lookup, $values);
 
-        // deleted_at isn't mass-assignable, so a re-synced order that was
-        // previously (soft-)deleted needs an explicit restore to become
-        // visible again.
-        if ($order->trashed()) {
-            $order->restore();
-        }
+            // deleted_at isn't mass-assignable, so a re-synced order that was
+            // previously (soft-)deleted needs an explicit restore to become
+            // visible again.
+            if ($order->trashed()) {
+                $order->restore();
+            }
 
-        // Only a brand-new row needs a reference minted — re-syncing an
-        // existing order must never touch its identifiers.
+            // Only a brand-new row needs a reference minted — re-syncing an
+            // existing order must never touch its identifiers.
+            if ($order->wasRecentlyCreated) {
+                $order->update([
+                    'reference' => $this->codeGenerator->reference(),
+                ]);
+            }
+
+            $this->syncOrderItems($store, $order, $data['line_items'] ?? [], $productsByExternalId, $variantsByProductId);
+
+            return $order;
+        });
+
+        // Dispatched only after the commit, so the listeners (auto-assign,
+        // duplicate/blacklist checks, stats) see the order complete with its
+        // items — and a rollback can never leave the event already fired for
+        // a row that no longer exists.
         if ($order->wasRecentlyCreated) {
-            $order->update([
-                'reference' => $this->codeGenerator->reference(),
-            ]);
-
             OrderCreated::dispatch($order);
         }
-
-        $this->syncOrderItems($store, $order, $data['line_items'] ?? [], $productsByExternalId, $variantsByProductId);
 
         return $order;
     }
