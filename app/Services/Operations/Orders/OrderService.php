@@ -296,12 +296,16 @@ class OrderService
      * (OrderDelivered, OrderReturnedInTransit). $actor is null for courier
      * webhook/poll-driven transitions, which have no human actor.
      *
-     * Also maintains is_delivery_active alongside delivery_status: true for
-     * every non-terminal status, false once the order reaches DELIVERED or
-     * CANCELLED_AT_COURIER — the only two terminal statuses. This is the
-     * sole place that column is set, so the delivery-status poll
-     * (orders:sync-delivery-statuses) can rely on it staying in sync with
-     * delivery_status without any other writer to worry about.
+     * Also maintains is_delivery_active alongside delivery_status: true
+     * while the parcel is still in the courier's hands, false once the
+     * courier is finished with it — DELIVERED, CANCELLED_AT_COURIER, or
+     * RETURN_RECEIVED. The last one matters: once the fulfilment agent has
+     * scanned the returned parcel back into the warehouse, the courier's
+     * own feed still says "refused"/"returned", and if the order stayed
+     * active the next poll would read that stale status and undo the scan.
+     * This is the sole place that column is set, so the delivery-status
+     * poll (orders:sync-delivery-statuses) can rely on it staying in sync
+     * with delivery_status without any other writer to worry about.
      *
      * UC-13/7.4: a transition to RETURNED_IN_TRANSIT requires a structured
      * return reason code, same rule as cancellation on the confirmation
@@ -332,6 +336,7 @@ class OrderService
             'is_delivery_active' => ! in_array($newStatus, [
                 OrderDeliveryStatus::DELIVERED,
                 OrderDeliveryStatus::CANCELLED_AT_COURIER,
+                OrderDeliveryStatus::RETURN_RECEIVED,
             ], true),
         ];
 

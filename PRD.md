@@ -510,6 +510,21 @@ logic that depends on the return being *certain* (e.g. blacklist scoring,
 stock restocking) — `returned_in_transit` is only the courier's claim and
 can still be reversed or wrong.
 
+`orders.is_delivery_active` tracks whether the courier is still handling
+the parcel:
+
+- It is **false** at `delivered`, `cancelled_at_courier` and
+  `return_received`, and **true** at every other delivery status.
+  `return_received` must end tracking: the parcel is physically back in the
+  warehouse, while the courier's own feed still reports it as refused or
+  returned — if the order stayed active, the next poll would read that
+  stale status and undo the warehouse scan.
+- The delivery-status poll (`orders:sync-delivery-statuses`) and the
+  courier webhooks never move an order that is no longer active.
+- Cancelling a *shipped* order on the confirmation side never touches the
+  flag: the parcel is still with the courier, so it stays tracked until the
+  courier is actually finished with it.
+
 ### 7.3 Transition rules
 
 - Exactly one service method is permitted to change `confirmation_status`

@@ -625,7 +625,7 @@ class FakerSeeder extends Seeder
                     : $this->courierDeliveryStatus($daysAgo);
 
                 $order->delivery_status = OrderDeliveryStatus::from($deliveryStatus);
-                $order->is_delivery_active = ! in_array($order->delivery_status, [OrderDeliveryStatus::DELIVERED, OrderDeliveryStatus::CANCELLED_AT_COURIER], true);
+                $order->is_delivery_active = ! in_array($order->delivery_status, [OrderDeliveryStatus::DELIVERED, OrderDeliveryStatus::CANCELLED_AT_COURIER, OrderDeliveryStatus::RETURN_RECEIVED], true);
 
                 if (in_array($order->delivery_status, [OrderDeliveryStatus::DELIVERED, OrderDeliveryStatus::REFUSED, OrderDeliveryStatus::RETURNED_IN_TRANSIT, OrderDeliveryStatus::RETURN_RECEIVED], true)) {
                     // Our guys settle a parcel the same or next day; a
