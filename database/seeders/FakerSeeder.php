@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\BusinessStatus;
 use App\Enums\CommissionPaymentMode;
+use App\Enums\Courier;
 use App\Enums\DeliveryAccountStatus;
 use App\Enums\EcomPlatform;
 use App\Enums\OrderCancelReason;
@@ -48,7 +49,7 @@ use Illuminate\Support\Str;
 /**
  * Local-only rich demo dataset for visualization/testing: a demo business,
  * its users, stores, delivery accounts, products/variants, customers, and
- * ~400 orders spread over 90 days with realistic status distributions —
+ * ~580 orders spread over 90 days with realistic status distributions —
  * enough substance for every dashboard/report/chart to render meaningfully.
  *
  * Everything looks Moroccan (see MoroccanData): names, 06/07 phones,
@@ -59,9 +60,15 @@ use Illuminate\Support\Str;
  *
  * Two businesses, each with its own team, catalogue, customers, orders,
  * and money (see businesses()):
- *  - EasyFlow: five connected platform stores plus the manual channels;
+ *  - Atlas Bazar: two connected stores (Shopify + YouCan), shipping with
+ *    Coliix and Havana Express;
  *  - Souk Lbaraka: two manual stores only — no online shop, every order
- *    typed in from WhatsApp, Instagram, Facebook, TikTok or a phone call.
+ *    typed in from WhatsApp, Instagram, Facebook, TikTok or a phone call —
+ *    shipping with OzonExpress.
+ *
+ * Each team: one admin, five confirmation agents (all women, as the real
+ * call centers are), two fulfilment agents, three delivery guys (one per
+ * city). SuperAdminSeeder adds the single platform super admin.
  *
  * Never call from DatabaseSeeder; run explicitly via
  * `php artisan db:seed --class=FakerSeeder`.
@@ -172,8 +179,8 @@ class FakerSeeder extends Seeder
     {
         return [
             [
-                'name' => 'EasyFlow',
-                'slug' => 'no-sheet-cod',
+                'name' => 'Atlas Bazar',
+                'slug' => 'atlas-bazar',
                 'logins' => [
                     'admin' => ['admin@email.com', 'Karim Benjelloun'],
                     'agent' => ['agent@email.com', 'Salma Idrissi'],
@@ -182,13 +189,15 @@ class FakerSeeder extends Seeder
                 ],
                 // city => pay per delivered parcel; the first one gets the fixed login.
                 'delivery_cities' => ['Casablanca' => 25, 'Rabat' => 25, 'Marrakech' => 20],
-                // null: the five connected platform stores.
+                // The online brand: a Shopify shop and a YouCan shop.
+                'connected_stores' => ['Atlas Beauty' => EcomPlatform::SHOPIFY, 'Bladi Shop' => EcomPlatform::YOUCAN],
+                'couriers' => [Courier::COLIIX, Courier::HAVANA],
                 'manual_stores' => null,
                 // null: the whole catalogue.
                 'catalogue' => null,
-                'sku_prefix' => 'EF',
-                'customers' => 240,
-                'orders' => 400,
+                'sku_prefix' => 'AB',
+                'customers' => 150,
+                'orders' => 320,
             ],
             [
                 'name' => 'Souk Lbaraka',
@@ -200,6 +209,8 @@ class FakerSeeder extends Seeder
                     'delivery' => ['delivery2@email.com', 'Rachid Amzil'],
                 ],
                 'delivery_cities' => ['Casablanca' => 25, 'Fès' => 20, 'Tanger' => 22],
+                'connected_stores' => null,
+                'couriers' => [Courier::OZONEXPRESS],
                 // A brand with no online shop: two manual stores only.
                 'manual_stores' => ['Lbaraka Style', 'Lbaraka Maison'],
                 'catalogue' => [
@@ -262,10 +273,12 @@ class FakerSeeder extends Seeder
 
         $staff(...$login['admin'], role: UserRole::ADMIN);
 
+        // Five confirmation agents, all women — the fixed login plus four
+        // generated colleagues, as the real call centers are staffed.
         $this->agents[] = $staff(...$login['agent'], role: UserRole::CONFIRMATION_AGENT);
 
-        foreach ([true, true, false] as $female) {
-            $person = $colleague($female);
+        for ($i = 0; $i < 4; $i++) {
+            $person = $colleague(true);
             $this->agents[] = $staff(MoroccanData::staffEmail($person), $person['name'], UserRole::CONFIRMATION_AGENT);
         }
 
@@ -299,15 +312,7 @@ class FakerSeeder extends Seeder
             return;
         }
 
-        $stores = [
-            'Atlas Beauty' => EcomPlatform::SHOPIFY,
-            'Bladi Shop' => EcomPlatform::YOUCAN,
-            'Souk Pro' => EcomPlatform::STOREEP,
-            'Dar Deals' => EcomPlatform::WOOCOMMERCE,
-            'Casa Gadgets' => EcomPlatform::LIGHTFUNNELS,
-        ];
-
-        foreach ($stores as $name => $platform) {
+        foreach ($this->profile['connected_stores'] as $name => $platform) {
             $platformModel = EcommercePlatform::where('slug', $platform->value)->first();
 
             if ($platformModel === null) {
@@ -353,7 +358,11 @@ class FakerSeeder extends Seeder
 
     private function seedDeliveryAccounts(Business $business): void
     {
-        $couriers = DeliveryCourrier::all();
+        // Only the couriers this business actually works with (see
+        // businesses()), so every parcel, settlement and report stays on
+        // the brand's own carriers.
+        $slugs = array_map(fn (Courier $courier) => $courier->value, $this->profile['couriers']);
+        $couriers = DeliveryCourrier::whereIn('slug', $slugs)->get()->values();
 
         foreach ($couriers as $i => $courier) {
             $this->deliveryAccounts[] = DeliveryAccount::factory()->create([
